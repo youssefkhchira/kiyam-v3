@@ -310,7 +310,7 @@ export function DeviceLinkScreen({ navigation, route }: any) {
               <Txt>Account matches: {scannedSummary?.userId === String(user?.id) ? 'Yes' : 'No'}</Txt>
               <Txt>Device type: {scannedSummary?.deviceType ?? 'Unknown'}</Txt>
               <Txt muted size={12}>The QR code is temporary and can be used once.</Txt>
-              <Btn title="Approve and link device" onPress={approve} loading={busy} />
+              <Btn title="Approve and link device" onPress={approve} loading={busy} disabled={scannedSummary?.userId !== String(user?.id)} />
               <Btn variant="outline" title="Scan again" onPress={() => setScannedQr(null)} />
             </View>
           ) : null}
