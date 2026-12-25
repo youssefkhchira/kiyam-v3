@@ -16,7 +16,7 @@ import type {
   TransferKeyPair,
   TransferDeviceInfo,
 } from '@open-e2ee/signal-protocol-sdk/device';
-import { request } from '../api/client';
+import { request, setSignalDeviceAuth } from '../api/client';
 import { storage as appStorage } from '../storage';
 import { getSignalClient, getSignalStorage, PENDING_DEVICE_LINK_KEY } from './client';
 
@@ -27,15 +27,17 @@ type TransferQrPayload = {
   deviceType?: 'ios' | 'android';
   transferId: string;
   userId: string;
-  deviceId: number;
   registrationId: number;
+  deviceType: 'mobile' | 'desktop' | 'tablet' | 'web';
 };
 
 export type NewDeviceLinkSession = {
   userId: string;
   transferId: string;
-  deviceId: number;
+  deviceId?: number;
   registrationId: number;
+  deviceAuthToken: string;
+  deviceType: 'mobile' | 'desktop' | 'tablet' | 'web';
   keyPair: TransferKeyPair;
   qrCode: string;
 };
@@ -43,6 +45,7 @@ export type NewDeviceLinkSession = {
 type TransferResponse = {
   id: string;
   status: 'PENDING' | 'APPROVED' | 'COMPLETE';
+  deviceId: number | null;
   senderPublicKey: string | null;
   ciphertext: string | null;
   iv: string | null;
@@ -109,45 +112,47 @@ function createBackupStorage(store: Awaited<ReturnType<typeof getSignalStorage>>
  * The QR carries only an ephemeral public key and non-secret routing metadata.
  */
 export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkSession> {
+  const activeDeviceId = Number(await appStorage.get(`kiyam.signal.deviceId:${userId}`) ?? '0');
+  if (activeDeviceId > 0) {
+    throw new Error('This device is already linked. Use the primary device to approve another device.');
+  }
+
   const registrationId = newRegistrationId();
   const transferId = randomUUID();
+  const deviceAuthToken = encodeBase64(getRandomBytes(32));
   const prepared = await prepareNewDeviceTransfer(transferDeviceInfo());
-
-  const deviceType = Platform.OS === 'web' ? 'web' : Platform.OS === 'ios' ? 'mobile' : 'mobile';
-  const deviceId = await request<number>('/api/signal/devices', {
-    method: 'POST',
-    body: {
-      registrationId,
-      deviceType,
-      encryptedDeviceName: null,
-    },
-  });
+  const deviceType: TransferQrPayload['deviceType'] =
+    Platform.OS === 'web' ? 'web' : 'mobile';
 
   try {
+    await appStorage.set(`kiyam.signal.pendingDeviceAuthToken:${userId}`, deviceAuthToken);
+    setSignalDeviceAuth(null, deviceAuthToken);
     await request<TransferResponse>('/api/signal/device-transfers', {
       method: 'POST',
       body: {
         transferId,
-        deviceId,
         registrationId,
+        deviceType,
         receiverPublicKey: prepared.keyPair.publicKey,
+        deviceAuthToken,
       },
     });
 
     const payload = JSON.parse(prepared.qrCode) as Omit<TransferQrPayload,
-      'transferId' | 'userId' | 'deviceId' | 'registrationId'>;
+      'transferId' | 'userId' | 'registrationId' | 'deviceType'>;
     const qrCode = JSON.stringify({
       ...payload,
       transferId,
       userId,
-      deviceId,
       registrationId,
+      deviceType,
     } satisfies TransferQrPayload);
     const session: NewDeviceLinkSession = {
       userId,
       transferId,
-      deviceId,
       registrationId,
+      deviceAuthToken,
+      deviceType,
       keyPair: prepared.keyPair,
       qrCode,
     };
@@ -155,7 +160,11 @@ export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkS
     await localStore.setMetadata(PENDING_DEVICE_LINK_KEY, JSON.stringify(session));
     return session;
   } catch (error) {
-    await request<void>(`/api/signal/devices/${deviceId}`, { method: 'DELETE' }).catch(() => {});
+    await request<void>(`/api/signal/device-transfers/${encodeURIComponent(transferId)}`, {
+      method: 'DELETE',
+    }).catch(() => {});
+    await appStorage.remove(`kiyam.signal.pendingDeviceAuthToken:${userId}`);
+    setSignalDeviceAuth(null, null);
     wipeTransferKeys(prepared.keyPair);
     throw error;
   }
@@ -167,10 +176,11 @@ export async function getPendingNewDeviceLink(userId: string): Promise<NewDevice
   if (!value) return null;
   try {
     const session = JSON.parse(value) as NewDeviceLinkSession;
-    if (session.userId !== userId || !session.transferId ||
+    if (session.userId !== userId || !session.transferId || !session.deviceAuthToken ||
         !session.keyPair?.privateKey || !session.keyPair?.publicKey) {
       throw new Error('Invalid pending device-link session.');
     }
+    setSignalDeviceAuth(null, session.deviceAuthToken);
     return session;
   } catch {
     await localStore.deleteMetadata(PENDING_DEVICE_LINK_KEY);
