@@ -9,4 +9,5 @@ public interface SignalDeviceTransferRepository extends JpaRepository<SignalDevi
   java.util.List<SignalDeviceTransfer> findByExpiresAtBefore(Instant now);
   void deleteByExpiresAtBefore(Instant now);
   void deleteByUserId(Long userId);
+  long countByUserIdAndStatusAndExpiresAtAfter(Long userId,String status,Instant now);
 }
