@@ -10,7 +10,7 @@ import type {
   Unsubscribe,
 } from '@open-e2ee/signal-protocol-sdk/remote/signal-relay/types';
 import { request } from '../api/client';
-import { getRandomBytes, randomUUID } from 'expo-crypto';
+import { randomUUID } from 'expo-crypto';
 
 type DeviceDto = {
   deviceId: number;
