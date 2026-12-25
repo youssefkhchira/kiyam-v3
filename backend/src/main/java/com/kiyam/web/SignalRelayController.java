@@ -159,6 +159,36 @@ public class SignalRelayController {
       "kem",prekeys.countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"kemOneTimePreKey"));
   }
 
+  @GetMapping("/prekeys/{userId}/{deviceId}/inventory")
+  public Map<String,Object> inventory(Authentication a,@PathVariable Long userId,@PathVariable Integer deviceId) {
+    requireUser(userId);
+    own(userId,deviceId);
+    SignalPreKey signed=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdAsc(userId,deviceId,"ecSignedPreKey").orElse(null);
+    SignalPreKey kem=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdAsc(userId,deviceId,"kemLastResortPreKey").orElse(null);
+    Map<String,Object> result=new LinkedHashMap<>();
+    result.put("ecSignedPreKey",metadata(signed));
+    result.put("kemLastResortPreKey",metadata(kem));
+    result.put("ecOneTimePreKeyCount",prekeys.countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"ecPreKey"));
+    result.put("kemOneTimePreKeyCount",prekeys.countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"kemOneTimePreKey"));
+    return result;
+  }
+  private Map<String,Object> metadata(SignalPreKey p) {
+    if(p==null) return null;
+    Map<String,Object> m=new LinkedHashMap<>();
+    long created=p.createdAt.toEpochMilli();
+    m.put("keyId",p.keyId);m.put("createdAt",created);m.put("expiresAt",created+14L*24*60*60*1000);m.put("publicKey",p.publicKey);
+    return m;
+  }
+
+  @DeleteMapping("/prekeys/stale-kem")
+  @Transactional
+  public Map<String,Integer> clearStaleKemPreKeys(Authentication a,@RequestParam Integer deviceId) {
+    Long uid=me(a); own(uid,deviceId);
+    long before=prekeys.countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(uid,deviceId,"kemOneTimePreKey");
+    prekeys.deleteByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(uid,deviceId,"kemOneTimePreKey");
+    return Map.of("cleared",Math.toIntExact(before));
+  }
+
   public record SendEnvelopeReq(@NotNull Long targetUserId,@NotNull Integer targetDeviceId,@NotNull Integer senderDeviceId,
     @NotBlank String messageType,@NotBlank String deliveryClass,@NotNull Long timestamp,@NotBlank String clientMessageId,
     String contentKind,Long operationEpochMilliseconds,List<Integer> declaredDeviceIds,Integer recipientRegistrationId,
