@@ -14,6 +14,7 @@ import { Btn, Field, Txt } from '../components/ui';
 import { useAuth } from '../auth';
 import { clearSignalLocalData } from '../signal/client';
 import { clearSignalHistory } from '../signal/chat-history';
+import { storage } from '../storage';
 import { LANGS } from '../i18n';
 import { Mode, usePrefs, useTheme } from '../prefs';
 
@@ -110,6 +111,7 @@ export function SettingsScreen({ navigation }: any) {
       await api.deleteMe(password);
       setConfirm(false);
       if (user) {
+        await storage.remove(`kiyam.keys.${user.id}`).catch(() => undefined);
         await clearSignalLocalData(String(user.id)).catch((cause) =>
           console.warn('[Signal] Could not fully erase local protocol keys:', cause)
         );
