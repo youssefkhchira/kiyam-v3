@@ -245,6 +245,13 @@ public class SignalRelayController {
       @RequestHeader("X-Kiyam-Device-Token") String deviceToken,@Valid @RequestBody SendEnvelopeReq r) {
     Long uid=me(a); requireDevice(uid,r.senderDeviceId(),headerDeviceId,deviceToken); SignalDevice target=own(r.targetUserId(),r.targetDeviceId());
     if(!target.registered) throw new ResponseStatusException(HttpStatus.CONFLICT,"Recipient device is not registered");
+    if(r.clientMessageId().length()>128 || r.timestamp()<0
+        || r.contentKind()!=null && r.contentKind().length()>24
+        || r.contentHint()!=null && r.contentHint().length()>24
+        || r.declaredDeviceIds()!=null && r.declaredDeviceIds().size()>5)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid envelope metadata");
+    if(r.recipientRegistrationId()!=null && !r.recipientRegistrationId().equals(target.registrationId))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,"Recipient device registration has changed");
     if(!Set.of("ciphertext","prekey_bundle","sender_key","unidentified_sender","retry_request").contains(r.messageType())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid envelope type");
     if(!Set.of("user-visible","background-sync","ephemeral").contains(r.deliveryClass())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid delivery class");
     if(r.ciphertext().length()>1000000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Envelope too large");
