@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 
 import {
+  ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -18,159 +19,142 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 
-import { api } from '../api';
-import { Message } from '../api/types';
 import { Txt } from '../components/ui';
-
-import {
-  decryptMessage,
-  encryptMessage,
-} from '../crypto';
-
 import { useAuth } from '../auth';
 import { usePrefs, useTheme } from '../prefs';
 import { font } from '../theme';
+import {
+  DecryptedSignalMessage,
+  getSignalClient,
+  onSignalMessage,
+} from '../signal/client';
+
+type ChatRow = {
+  id: string;
+  senderId: string;
+  content: string;
+  timestamp: number;
+};
 
 export function ChatScreen({
   route,
   navigation,
 }: any) {
   const peer = route.params.user;
-
-  const { user, keys } = useAuth();
-
+  const { user } = useAuth();
   const { t } = usePrefs();
   const c = useTheme();
 
-  const [msgs, setMsgs] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatRow[]>([]);
   const [text, setText] = useState('');
-
-  const [peerPub, setPeerPub] = useState<string | null>(
-    peer.publicKey ?? null
-  );
-
-  const list = useRef<FlatList>(null);
+  const [signalReady, setSignalReady] = useState(false);
+  const [signalError, setSignalError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const list = useRef<FlatList<ChatRow>>(null);
 
   useLayoutEffect(() => {
-    navigation.setOptions({
-      title: peer.displayName,
-    });
+    navigation.setOptions({ title: peer.displayName });
   }, [navigation, peer.displayName]);
 
-  const load = useCallback(() => {
-    api.thread(peer.id)
-      .then(setMsgs)
-      .catch(() => {});
-  }, [peer.id]);
+  const acceptMessage = useCallback((message: DecryptedSignalMessage) => {
+    const myId = String(user?.id ?? '');
+    const peerId = String(peer.id);
+    if (
+      !myId ||
+      !(
+        (message.senderId === peerId && myId !== peerId) ||
+        (message.senderId === myId && message.conversationId === peerId)
+      )
+    ) return;
+
+    setMessages((previous) => {
+      if (previous.some((item) => item.id === message.messageId)) return previous;
+      return [{
+        id: message.messageId,
+        senderId: message.senderId,
+        content: message.content,
+        timestamp: message.timestamp,
+      }, ...previous];
+    });
+  }, [peer.id, user?.id]);
 
   useEffect(() => {
     let active = true;
+    const unsubscribe = onSignalMessage(acceptMessage);
 
-    api.user(peer.id)
-      .then((u) => {
-        if (active) {
-          setPeerPub(u.publicKey ?? null);
-        }
-      })
-      .catch(() => {});
-
-    load();
-
-    const interval = setInterval(load, 4000);
+    if (user) {
+      getSignalClient(String(user.id))
+        .then(() => {
+          if (active) {
+            setSignalReady(true);
+            setSignalError(null);
+          }
+        })
+        .catch((error) => {
+          console.error('[Signal] Client initialization failed:', error);
+          if (active) {
+            setSignalError(error instanceof Error ? error.message : 'Could not initialize secure messaging.');
+          }
+        });
+    }
 
     return () => {
       active = false;
-      clearInterval(interval);
+      unsubscribe();
     };
-  }, [peer.id, load]);
+  }, [user?.id, acceptMessage]);
 
   const rows = useMemo(
-    () =>
-      [...msgs].reverse().map((message) => {
-        const fromMe =
-          Number(message.senderId) === Number(user?.id);
-
-        return {
-          m: message,
-          fromMe,
-
-          plain: decryptMessage(
-            message.body,
-            message.nonce,
-            fromMe,
-            peerPub,
-            keys
-          ),
-        };
-      }),
-    [msgs, peerPub, keys, user?.id]
+    () => messages.map((message) => ({
+      ...message,
+      fromMe: message.senderId === String(user?.id),
+    })),
+    [messages, user?.id],
   );
 
   const send = async () => {
     const value = text.trim();
+    if (!value || !user || !signalReady || sending) return;
 
-    if (
-      !value ||
-      !keys ||
-      !peerPub ||
-      !user
-    ) {
-      return;
-    }
-
+    setSending(true);
     setText('');
 
     try {
-      const encrypted = encryptMessage(
-        value,
-        peerPub,
-        keys
-      );
-
-      const sent = await api.send({
-        recipientId: peer.id,
-        ...encrypted,
-      });
-
-      setMsgs((previous) => [
-        ...previous,
-        sent,
-      ]);
+      const signal = await getSignalClient(String(user.id));
+      const result = await signal.send(String(peer.id), value);
+      setMessages((previous) => [{
+        id: result.messageId,
+        senderId: String(user.id),
+        content: value,
+        timestamp: result.timestamp,
+      }, ...previous]);
     } catch (error) {
-      console.error(
-        '[E2EE] Message send failed:',
-        error
-      );
-
+      console.error('[Signal] Message send failed:', error);
       setText(value);
+      setSignalError(error instanceof Error ? error.message : 'The encrypted message could not be sent.');
+    } finally {
+      setSending(false);
     }
   };
 
   return (
     <KeyboardAvoidingView
-      style={{
-        flex: 1,
-        backgroundColor: c.bg,
-      }}
-      behavior={
-        Platform.OS === 'ios'
-          ? 'padding'
-          : undefined
-      }
+      style={{ flex: 1, backgroundColor: c.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}
     >
-      {!keys ? (
-        <Txt
-          size={13}
-          muted
-          style={{
-            textAlign: 'center',
-            padding: 10,
-          }}
-        >
-          Encryption keys are unavailable on this
-          device. Do not create a new key; recover
-          the original key to read existing messages.
+      {!signalReady ? (
+        <View style={{ padding: 12, alignItems: 'center', gap: 6 }}>
+          <ActivityIndicator color={c.brand} />
+          <Txt size={13} muted>
+            {signalError ?? 'Preparing end-to-end encryption…'}
+          </Txt>
+        </View>
+      ) : null}
+
+      {signalError && signalReady ? (
+        <Txt size={12} muted style={{ paddingHorizontal: 12, paddingTop: 8 }}>
+          {signalError}
         </Txt>
       ) : null}
 
@@ -178,75 +162,32 @@ export function ChatScreen({
         ref={list}
         inverted
         data={rows}
-        keyExtractor={(row) => String(row.m.id)}
-        contentContainerStyle={{
-          padding: 12,
-          gap: 6,
-        }}
+        keyExtractor={(row) => row.id}
+        contentContainerStyle={{ padding: 12, gap: 6 }}
         ListFooterComponent={
-          <Txt
-            size={12}
-            muted
-            style={{
-              textAlign: 'center',
-              marginVertical: 12,
-            }}
-          >
+          <Txt size={12} muted style={{ textAlign: 'center', marginVertical: 12 }}>
             🔒 {t('encrypted')}
           </Txt>
         }
         renderItem={({ item }) => (
           <View
             style={{
-              alignSelf: item.fromMe
-                ? 'flex-end'
-                : 'flex-start',
-
+              alignSelf: item.fromMe ? 'flex-end' : 'flex-start',
               maxWidth: '80%',
-
-              backgroundColor: item.fromMe
-                ? c.brand
-                : c.surface,
-
+              backgroundColor: item.fromMe ? c.brand : c.surface,
               borderColor: c.line,
-
               borderWidth: item.fromMe ? 0 : 1,
-
               borderRadius: 18,
-
               paddingHorizontal: 14,
               paddingVertical: 8,
             }}
           >
-            <Txt
-              style={{
-                color: item.fromMe
-                  ? c.onBrand
-                  : c.ink,
-
-                fontStyle: item.plain
-                  ? 'normal'
-                  : 'italic',
-              }}
-            >
-              {item.plain ?? t('cannotDecrypt')}
+            <Txt style={{ color: item.fromMe ? c.onBrand : c.ink }}>
+              {item.content}
             </Txt>
           </View>
         )}
       />
-
-      {!peerPub ? (
-        <Txt
-          size={13}
-          muted
-          style={{
-            textAlign: 'center',
-            padding: 8,
-          }}
-        >
-          {t('noKey')}
-        </Txt>
-      ) : null}
 
       <View
         style={{
@@ -266,6 +207,7 @@ export function ChatScreen({
           placeholderTextColor={c.muted}
           onSubmitEditing={send}
           returnKeyType="send"
+          editable={signalReady && !sending}
           style={{
             flex: 1,
             fontFamily: font.regular,
@@ -280,21 +222,13 @@ export function ChatScreen({
 
         <Pressable
           onPress={send}
-          disabled={
-            !text.trim() ||
-            !peerPub ||
-            !keys
-          }
+          disabled={!text.trim() || !signalReady || sending}
           hitSlop={8}
         >
           <Ionicons
             name="send"
             size={22}
-            color={
-              text.trim() && peerPub && keys
-                ? c.brand
-                : c.muted
-            }
+            color={text.trim() && signalReady && !sending ? c.brand : c.muted}
           />
         </Pressable>
       </View>
