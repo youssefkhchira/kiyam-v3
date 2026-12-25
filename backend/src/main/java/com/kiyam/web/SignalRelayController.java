@@ -1,0 +1,166 @@
+package com.kiyam.web;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kiyam.model.*;
+import com.kiyam.repo.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.time.Instant;
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/signal")
+public class SignalRelayController {
+  private final SignalDeviceRepository devices;
+  private final SignalPreKeyRepository prekeys;
+  private final SignalEnvelopeRepository envelopes;
+  private final UserRepository users;
+  private final ObjectMapper json;
+
+  public SignalRelayController(SignalDeviceRepository devices, SignalPreKeyRepository prekeys,
+      SignalEnvelopeRepository envelopes, UserRepository users, ObjectMapper json) {
+    this.devices=devices; this.prekeys=prekeys; this.envelopes=envelopes; this.users=users; this.json=json;
+  }
+  private Long me(Authentication a) { return Auth.me(a); }
+  private SignalDevice own(Long uid,Integer did) {
+    return devices.findByUserIdAndDeviceId(uid,did).filter(d->d.enabled)
+      .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found"));
+  }
+  private void requireUser(Long uid) {
+    if(!users.existsById(uid)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found");
+  }
+
+  public record RegisterDeviceReq(@NotNull Integer registrationId,@NotBlank String deviceType,String encryptedDeviceName) {}
+  public record DeviceDto(Integer deviceId,Integer registrationId,String deviceType,String encryptedDeviceName,boolean registered,boolean linked,boolean enabled,Long lastSeenAt) {}
+  @PostMapping("/devices")
+  @Transactional
+  public Integer register(Authentication a,@Valid @RequestBody RegisterDeviceReq r) {
+    Long uid=me(a);
+    if(r.registrationId()<1 || r.registrationId()>16380) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
+    if(!Set.of("mobile","desktop","tablet","web").contains(r.deviceType())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid device type");
+    List<SignalDevice> active=devices.findByUserIdAndEnabledTrue(uid);
+    Optional<SignalDevice> existing=active.stream().filter(d->d.registrationId.equals(r.registrationId())).findFirst();
+    if(existing.isPresent()) {
+      SignalDevice d=existing.get(); d.deviceType=r.deviceType(); d.encryptedDeviceName=r.encryptedDeviceName(); d.lastSeenAt=Instant.now(); devices.save(d); return d.deviceId;
+    }
+    if(active.size()>=5) throw new ResponseStatusException(HttpStatus.CONFLICT,"Maximum of five linked devices reached");
+    boolean primary=active.isEmpty();
+    int next=primary?1:java.util.stream.IntStream.rangeClosed(2,5).filter(i->active.stream().noneMatch(d->d.deviceId==i)).findFirst().orElseThrow();
+    SignalDevice d=new SignalDevice(); d.userId=uid; d.deviceId=next; d.registrationId=r.registrationId(); d.deviceType=r.deviceType(); d.encryptedDeviceName=r.encryptedDeviceName(); d.lastSeenAt=Instant.now(); devices.save(d);
+    return next;
+  }
+
+  @GetMapping("/devices/{userId}")
+  public List<DeviceDto> listDevices(Authentication a,@PathVariable Long userId) {
+    requireUser(userId);
+    if(!Objects.equals(me(a),userId) && !users.existsById(userId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    return devices.findByUserIdAndEnabledTrue(userId).stream().map(d->new DeviceDto(d.deviceId,d.registrationId,d.deviceType,d.encryptedDeviceName,d.registered,d.deviceId>1,d.enabled,d.lastSeenAt==null?null:d.lastSeenAt.toEpochMilli())).toList();
+  }
+
+  @DeleteMapping("/devices/{deviceId}")
+  @Transactional
+  public void removeDevice(Authentication a,@PathVariable Integer deviceId) {
+    Long uid=me(a); SignalDevice d=own(uid,deviceId);
+    if(deviceId==1 && devices.countByUserIdAndEnabledTrue(uid)>1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Unlink secondary devices before removing the primary device");
+    d.enabled=false; d.registered=false; devices.save(d); prekeys.deleteByUserIdAndDeviceId(uid,deviceId); envelopes.deleteMailbox(uid,deviceId);
+  }
+
+  public record IdentityReq(@NotNull Map<String,Object> identity) {}
+  @PutMapping("/identity")
+  public void publishIdentity(Authentication a,@RequestParam Integer deviceId,@Valid @RequestBody IdentityReq r) {
+    SignalDevice d=own(me(a),deviceId);
+    try { String encoded=json.writeValueAsString(r.identity()); if(d.identityJson!=null && !d.identityJson.equals(encoded)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Account identity is immutable; use an explicit rotation flow"); d.identityJson=encoded; d.registered=true; d.lastSeenAt=Instant.now(); devices.save(d); }
+    catch(ResponseStatusException e){throw e;} catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid identity");}
+  }
+  @GetMapping("/identity/{userId}")
+  public Map<String,Object> identity(Authentication a,@PathVariable Long userId) {
+    requireUser(userId);
+    return devices.findByUserIdAndEnabledTrue(userId).stream().filter(d->d.identityJson!=null).findFirst()
+      .map(d->{try{return json.readValue(d.identityJson,Map.class);}catch(Exception e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);}})
+      .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Identity not published"));
+  }
+
+  public record PreKeyUploadReq(@NotEmpty List<@Valid PreKey> keys) {}
+  public record PreKey(@NotBlank String type,@NotNull Integer keyId,@NotBlank String publicKey,String signature) {}
+  @PostMapping("/prekeys")
+  @Transactional
+  public void uploadPreKeys(Authentication a,@RequestParam Integer deviceId,@Valid @RequestBody PreKeyUploadReq r) {
+    Long uid=me(a); own(uid,deviceId);
+    if(r.keys().size()>202) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Too many prekeys in one upload");
+    for(PreKey k:r.keys()) {
+      if(!Set.of("ecPreKey","ecSignedPreKey","kemOneTimePreKey","kemLastResortPreKey").contains(k.type())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unknown prekey type");
+      if(k.publicKey().length()>12000 || k.signature()!=null && k.signature().length()>2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Prekey too large");
+      SignalPreKey p=new SignalPreKey(); p.userId=uid;p.deviceId=deviceId;p.keyType=k.type();p.keyId=k.keyId();p.publicKey=k.publicKey();p.signature=k.signature();prekeys.save(p);
+    }
+    SignalDevice d=own(uid,deviceId); d.registered=true; d.lastSeenAt=Instant.now(); devices.save(d);
+  }
+
+  @GetMapping("/prekeys/{userId}/{deviceId}")
+  @Transactional
+  public Map<String,Object> fetchBundle(Authentication a,@PathVariable Long userId,@PathVariable Integer deviceId) {
+    requireUser(userId); SignalDevice d=own(userId,deviceId);
+    if(d.identityJson==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device identity not published");
+    List<SignalPreKey> signed=prekeys.findByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"ecSignedPreKey");
+    List<SignalPreKey> last=prekeys.findByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"kemLastResortPreKey");
+    if(signed.isEmpty()||last.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Device has not published its signed prekeys");
+    SignalPreKey ec=prekeys.lockAvailable(userId,deviceId,"ecPreKey").stream().findFirst().orElse(null);
+    SignalPreKey kem=prekeys.lockAvailable(userId,deviceId,"kemOneTimePreKey").stream().findFirst().orElse(null);
+    if(ec!=null) ec.consumed=true;
+    if(kem!=null) kem.consumed=true;
+    Map<String,Object> result=new LinkedHashMap<>();
+    try { result.put("identity",json.readValue(d.identityJson,Map.class)); } catch(Exception e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);}
+    result.put("deviceId",deviceId);result.put("registrationId",d.registrationId);
+    result.put("ecSignedPreKey",key(signed.get(0)));
+    result.put("ecOneTimePreKey",ec==null?null:key(ec));
+    result.put("kemLastResortPreKey",key(last.get(0)));
+    result.put("kemOneTimePreKey",kem==null?null:key(kem));
+    return result;
+  }
+  private Map<String,Object> key(SignalPreKey p) { Map<String,Object> m=new LinkedHashMap<>();m.put("keyId",p.keyId);m.put("publicKey",p.publicKey);if(p.signature!=null)m.put("signature",p.signature);return m; }
+
+  @GetMapping("/prekeys/{userId}/{deviceId}/count")
+  public Map<String,Long> counts(Authentication a,@PathVariable Long userId,@PathVariable Integer deviceId) {
+    requireUser(userId);
+    return Map.of("ec",prekeys.countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"ecPreKey"),
+      "kem",prekeys.countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"kemOneTimePreKey"));
+  }
+
+  public record SendEnvelopeReq(@NotNull Long targetUserId,@NotNull Integer targetDeviceId,@NotNull Integer senderDeviceId,
+    @NotBlank String messageType,@NotBlank String deliveryClass,@NotNull Long timestamp,@NotBlank String clientMessageId,@NotBlank String ciphertext) {}
+  public record EnvelopeDto(String id,Long targetUserId,Integer targetDeviceId,Long senderUserId,Integer senderDeviceId,String messageType,String deliveryClass,Long timestamp,String clientMessageId,String ciphertext,Long serverTimestamp) {}
+  @PostMapping("/envelopes")
+  @Transactional
+  public Map<String,Object> send(Authentication a,@Valid @RequestBody SendEnvelopeReq r) {
+    Long uid=me(a); own(uid,r.senderDeviceId()); SignalDevice target=own(r.targetUserId(),r.targetDeviceId());
+    if(!target.registered) throw new ResponseStatusException(HttpStatus.CONFLICT,"Recipient device is not registered");
+    if(!Set.of("ciphertext","prekey_bundle","sender_key","unidentified_sender","retry_request").contains(r.messageType())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid envelope type");
+    if(!Set.of("user-visible","background-sync","ephemeral").contains(r.deliveryClass())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid delivery class");
+    if(r.ciphertext().length()>1000000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Envelope too large");
+    SignalEnvelope e=envelopes.findBySenderUserIdAndClientMessageId(uid,r.clientMessageId()).orElseGet(SignalEnvelope::new);
+    if(e.id==null) e.id=UUID.randomUUID();
+    if(e.senderUserId!=null) return Map.of("messageId",e.id.toString(),"serverTimestamp",e.createdAt.toEpochMilli(),"duplicate",true);
+    e.targetUserId=r.targetUserId();e.targetDeviceId=r.targetDeviceId();e.senderUserId=uid;e.senderDeviceId=r.senderDeviceId();e.messageType=r.messageType();e.deliveryClass=r.deliveryClass();e.timestamp=r.timestamp();e.clientMessageId=r.clientMessageId();e.ciphertext=r.ciphertext();e.createdAt=Instant.now();envelopes.save(e);
+    return Map.of("messageId",e.id.toString(),"serverTimestamp",e.createdAt.toEpochMilli(),"duplicate",false);
+  }
+
+  @GetMapping("/envelopes")
+  @Transactional(readOnly=true)
+  public List<EnvelopeDto> poll(Authentication a,@RequestParam Integer deviceId) {
+    Long uid=me(a); own(uid,deviceId).lastSeenAt=Instant.now();
+    return envelopes.findTop100ByTargetUserIdAndTargetDeviceIdAndDeliveredFalseOrderByCreatedAtAsc(uid,deviceId).stream()
+      .map(e->new EnvelopeDto(e.id.toString(),e.targetUserId,e.targetDeviceId,e.senderUserId,e.senderDeviceId,e.messageType,e.deliveryClass,e.timestamp,e.clientMessageId,e.ciphertext,e.createdAt.toEpochMilli())).toList();
+  }
+
+  @PostMapping("/envelopes/{id}/ack")
+  @Transactional
+  public void ack(Authentication a,@PathVariable UUID id,@RequestParam Integer deviceId) {
+    Long uid=me(a); SignalEnvelope e=envelopes.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+    if(!e.targetUserId.equals(uid)||!e.targetDeviceId.equals(deviceId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    e.delivered=true; envelopes.save(e);
+  }
+}
