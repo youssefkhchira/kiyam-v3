@@ -333,6 +333,7 @@ public class SignalRelayController {
       .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
     if(!transfer.userId.equals(uid) || !transfer.deviceId.equals(deviceId))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    if("COMPLETE".equals(transfer.status)) return;
     if(!"APPROVED".equals(transfer.status))
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Transfer has not been approved");
     transfer.status="COMPLETE";
