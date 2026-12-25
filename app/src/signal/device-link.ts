@@ -265,12 +265,12 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
     await appStorage.set('kiyam.signal.deviceId', String(session.deviceId));
     await appStorage.set('kiyam.signal.registrationId', String(session.registrationId));
 
+    await getSignalClient(session.userId);
+
     await request<void>(
       `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}/complete?deviceId=${session.deviceId}`,
       { method: 'POST' },
     );
-
-    await getSignalClient(session.userId);
     wipeTransferKeys(session.keyPair);
     return true;
   } finally {
