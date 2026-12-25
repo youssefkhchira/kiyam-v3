@@ -5,21 +5,23 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name="signal_envelopes", indexes={
-  @Index(columnList="targetUserId,targetDeviceId,delivered,createdAt"),
-  @Index(columnList="senderUserId,clientMessageId")
-})
+@Table(name="signal_envelopes",
+  indexes={
+    @Index(name="idx_signal_mailbox",columnList="target_user_id,target_device_id,delivered,created_at"),
+    @Index(name="idx_signal_sender_dedup",columnList="sender_user_id,client_message_id")
+  },
+  uniqueConstraints=@UniqueConstraint(name="uq_signal_sender_client_message",columnNames={"sender_user_id","client_message_id"}))
 public class SignalEnvelope {
   @Id public UUID id=UUID.randomUUID();
-  @Column(nullable=false) public Long targetUserId;
-  @Column(nullable=false) public Integer targetDeviceId;
-  @Column(nullable=false) public Long senderUserId;
-  @Column(nullable=false) public Integer senderDeviceId;
-  @Column(nullable=false,length=32) public String messageType;
-  @Column(nullable=false,length=32) public String deliveryClass;
+  @Column(name="target_user_id",nullable=false) public Long targetUserId;
+  @Column(name="target_device_id",nullable=false) public Integer targetDeviceId;
+  @Column(name="sender_user_id",nullable=false) public Long senderUserId;
+  @Column(name="sender_device_id",nullable=false) public Integer senderDeviceId;
+  @Column(name="message_type",nullable=false,length=32) public String messageType;
+  @Column(name="delivery_class",nullable=false,length=32) public String deliveryClass;
   @Column(nullable=false) public Long timestamp;
-  @Column(nullable=false) public String clientMessageId;
+  @Column(name="client_message_id",nullable=false) public String clientMessageId;
   @Column(nullable=false,columnDefinition="TEXT") public String ciphertext;
   @Column(nullable=false) public boolean delivered=false;
-  @Column(nullable=false) public Instant createdAt=Instant.now();
+  @Column(name="created_at",nullable=false) public Instant createdAt=Instant.now();
 }
