@@ -15,6 +15,7 @@ import {
   clearSignalLocalData,
   getSignalClient,
   getSignalStorage,
+  onSignalDeviceRevoked,
   PENDING_DEVICE_LINK_KEY,
   stopSignalClient,
 } from './signal/client';
