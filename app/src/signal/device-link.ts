@@ -28,7 +28,7 @@ type TransferQrPayload = {
   transferId: string;
   userId: string;
   registrationId: number;
-  deviceType: 'mobile' | 'desktop' | 'tablet' | 'web';
+  kiyamDeviceType: 'mobile' | 'desktop' | 'tablet' | 'web';
 };
 
 export type NewDeviceLinkSession = {
@@ -145,7 +145,7 @@ export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkS
       transferId,
       userId,
       registrationId,
-      deviceType,
+      kiyamDeviceType: deviceType,
     } satisfies TransferQrPayload);
     const session: NewDeviceLinkSession = {
       userId,
@@ -199,12 +199,10 @@ export async function approveNewDeviceLink(userId: string, qrCode: string): Prom
   if (
     payload.userId !== userId ||
     !/^[0-9a-f-]{36}$/i.test(payload.transferId) ||
-    !Number.isInteger(payload.deviceId) ||
-    payload.deviceId < 2 ||
-    payload.deviceId > 5 ||
     !Number.isInteger(payload.registrationId) ||
     payload.registrationId < 1 ||
-    payload.registrationId > 16380
+    payload.registrationId > 16380 ||
+    !['mobile','desktop','tablet','web'].includes(payload.kiyamDeviceType)
   ) {
     throw new Error('This QR code is not a valid Kiyam device-link request for this account.');
   }
@@ -225,12 +223,12 @@ export async function approveNewDeviceLink(userId: string, qrCode: string): Prom
     const encrypted = await encryptBackup(await prepared.getBackup(), encryptionKey);
 
     await request<TransferResponse>(
-      `/api/signal/device-transfers/${encodeURIComponent(payload.transferId)}/approve?deviceId=1`,
+      `/api/signal/device-transfers/${encodeURIComponent(payload.transferId)}/approve`,
       {
         method: 'POST',
         body: {
-          targetDeviceId: payload.deviceId,
-          targetRegistrationId: payload.registrationId,
+          registrationId: payload.registrationId,
+          deviceType: payload.kiyamDeviceType,
           receiverPublicKey: verified.publicKey,
           senderPublicKey: prepared.keyPair.publicKey,
           ciphertext: encrypted.ciphertext,
@@ -254,12 +252,13 @@ export async function approveNewDeviceLink(userId: string, qrCode: string): Prom
  * transfer, restore it into the encrypted local store, and publish fresh keys.
  */
 export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promise<boolean> {
+  setSignalDeviceAuth(null, session.deviceAuthToken);
   const response = await request<TransferResponse>(
-    `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}?deviceId=${session.deviceId}`,
+    `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}`,
   );
   if (response.status === 'PENDING') return false;
   if (response.status === 'COMPLETE') return true;
-  if (response.status !== 'APPROVED' || !response.senderPublicKey ||
+  if (response.status !== 'APPROVED' || response.deviceId === null || !response.senderPublicKey ||
       !response.ciphertext || !response.iv || !response.authTag ||
       response.backupVersion !== 2 || response.backupTimestamp === null ||
       response.backupSizeBytes === null) {
@@ -288,11 +287,15 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
       throw restored.error ?? new Error('Could not restore the account identity.');
     }
 
+    session.deviceId = response.deviceId;
     await appStorage.set(`kiyam.signal.deviceId:${session.userId}`, String(session.deviceId));
     await appStorage.set(`kiyam.signal.registrationId:${session.userId}`, String(session.registrationId));
+    await appStorage.set(`kiyam.signal.deviceAuthToken:${session.userId}`, session.deviceAuthToken);
+    setSignalDeviceAuth(session.deviceId, session.deviceAuthToken);
 
     await getSignalClient(session.userId, { allowPendingDeviceLink: true });
     await localStore.deleteMetadata(PENDING_DEVICE_LINK_KEY);
+    await appStorage.remove(`kiyam.signal.pendingDeviceAuthToken:${session.userId}`);
 
     await request<void>(
       `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}/complete?deviceId=${session.deviceId}`,
@@ -308,12 +311,12 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
 
 export async function cancelNewDeviceLink(session: NewDeviceLinkSession): Promise<void> {
   await request<void>(
-    `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}?deviceId=${session.deviceId}`,
+    `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}`,
     { method: 'DELETE' },
   ).catch(() => {});
   const localStore = await getSignalStorage(session.userId).catch(() => null);
   await localStore?.deleteMetadata(PENDING_DEVICE_LINK_KEY);
-  await appStorage.remove(`kiyam.signal.deviceId:${session.userId}`);
-  await appStorage.remove(`kiyam.signal.registrationId:${session.userId}`);
+  await appStorage.remove(`kiyam.signal.pendingDeviceAuthToken:${session.userId}`);
+  setSignalDeviceAuth(null, null);
   wipeTransferKeys(session.keyPair);
 }
