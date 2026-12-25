@@ -188,7 +188,7 @@ export function DeviceLinkScreen({ navigation }: any) {
                 <QRCode value={session.qrCode} size={248} />
               </View>
               <Txt weight="semi" style={{ textAlign: "center" }}>Scan this code with your already connected device</Txt>
-              <Txt muted textAlign="center" size={13}>
+              <Txt muted style={{ textAlign: 'center' }} size={13}>
                 Keep both devices open and nearby. This code expires in five minutes.
               </Txt>
               <Txt muted size={12}>Device {session.deviceId}</Txt>
@@ -199,7 +199,7 @@ export function DeviceLinkScreen({ navigation }: any) {
           {linked ? (
             <>
               <Txt weight="bold" size={20} style={{ color: c.brand }}>Device linked successfully</Txt>
-              <Txt muted textAlign="center">Signal Protocol keys have been initialized on this device.</Txt>
+              <Txt muted style={{ textAlign: 'center' }}>Signal Protocol keys have been initialized on this device.</Txt>
               <Btn title="Done" onPress={finish} />
             </>
           ) : null}
@@ -240,7 +240,7 @@ export function DeviceLinkScreen({ navigation }: any) {
           {linked ? (
             <>
               <Txt weight="bold" size={20} style={{ color: c.brand }}>Device approved</Txt>
-              <Txt muted textAlign="center">The new device can now finish its secure setup.</Txt>
+              <Txt muted style={{ textAlign: 'center' }}>The new device can now finish its secure setup.</Txt>
               <Btn title="Done" onPress={finish} />
             </>
           ) : null}
