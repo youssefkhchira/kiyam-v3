@@ -10,4 +10,6 @@ public interface SignalEnvelopeRepository extends JpaRepository<SignalEnvelope,U
   Optional<SignalEnvelope> findBySenderUserIdAndClientMessageId(Long senderUserId,String clientMessageId);
   @Modifying @Query("delete from SignalEnvelope e where e.targetUserId=:uid and e.targetDeviceId=:did")
   void deleteMailbox(@Param("uid") Long uid,@Param("did") Integer did);
+  @Modifying @Query("delete from SignalEnvelope e where e.targetUserId=:uid or e.senderUserId=:uid")
+  void deleteByAccount(@Param("uid") Long uid);
 }
