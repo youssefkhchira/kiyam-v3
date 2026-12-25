@@ -57,6 +57,15 @@ public class SignalRelayController {
         device.authTokenHash.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8)))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Invalid device credential");
   }
+  private Object canonicalize(Object value) {
+    if(value instanceof Map<?,?> map) {
+      Map<String,Object> sorted=new TreeMap<>();
+      map.forEach((key,item)->sorted.put(String.valueOf(key),canonicalize(item)));
+      return sorted;
+    }
+    if(value instanceof List<?> list) return list.stream().map(this::canonicalize).toList();
+    return value;
+  }
   private void requireUser(Long uid) {
     if(!users.existsById(uid)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found");
   }
@@ -104,7 +113,7 @@ public class SignalRelayController {
     }
     try {
       if(r.registrationId()<1 || r.registrationId()>16380) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
-      String encoded=json.writeValueAsString(r.identity());
+      String encoded=json.writeValueAsString(canonicalize(r.identity()));
       // All devices on one account must use the exact same account identity.
       // A linked device cannot silently replace or fork the account identity.
       boolean mismatch=devices.findByUserIdAndEnabledTrue(uid).stream()
