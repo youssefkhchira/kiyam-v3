@@ -259,7 +259,7 @@ public class SignalRelayController {
 
   public record CreateDeviceTransferReq(@NotNull UUID transferId,@NotNull Integer deviceId,
       @NotNull Integer registrationId,@NotBlank String receiverPublicKey) {}
-  public record ApproveDeviceTransferReq(@NotBlank String receiverPublicKey,@NotBlank String senderPublicKey,@NotBlank String ciphertext,
+  public record ApproveDeviceTransferReq(@NotNull Integer targetDeviceId,@NotNull Integer targetRegistrationId,@NotBlank String receiverPublicKey,@NotBlank String senderPublicKey,@NotBlank String ciphertext,
       @NotBlank String iv,@NotBlank String authTag,@NotNull Integer backupVersion,
       @NotNull Long backupTimestamp,@NotNull Integer backupSizeBytes) {}
   public record DeviceTransferDto(String id,String status,String senderPublicKey,String ciphertext,
@@ -304,7 +304,8 @@ public class SignalRelayController {
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Transfer is not pending for this account");
     if(transfer.expiresAt.isBefore(Instant.now()))
       throw new ResponseStatusException(HttpStatus.GONE,"Transfer QR code expired");
-    if(!transfer.receiverPublicKey.equals(r.receiverPublicKey()) || !hasBase64Length(r.receiverPublicKey(),32)
+    if(!transfer.deviceId.equals(r.targetDeviceId()) || !transfer.registrationId.equals(r.targetRegistrationId())
+        || !transfer.receiverPublicKey.equals(r.receiverPublicKey()) || !hasBase64Length(r.receiverPublicKey(),32)
         || !hasBase64Length(r.senderPublicKey(),32) || !hasBase64Length(r.iv(),12) || !hasBase64Length(r.authTag(),16)
         || r.ciphertext().length()>100000)
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Transfer payload is too large");
