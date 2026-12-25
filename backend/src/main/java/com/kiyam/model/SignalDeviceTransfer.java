@@ -17,6 +17,9 @@ public class SignalDeviceTransfer {
   @Column(name="ciphertext",columnDefinition="TEXT") public String ciphertext;
   @Column(name="iv",length=128) public String iv;
   @Column(name="auth_tag",length=128) public String authTag;
+  @Column(name="backup_version") public Integer backupVersion;
+  @Column(name="backup_timestamp") public Long backupTimestamp;
+  @Column(name="backup_size_bytes") public Integer backupSizeBytes;
   @Column(nullable=false,length=16) public String status="PENDING";
   @Column(name="created_at",nullable=false) public Instant createdAt=Instant.now();
   @Column(name="expires_at",nullable=false) public Instant expiresAt;
