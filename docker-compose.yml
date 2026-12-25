@@ -1,0 +1,29 @@
+
+name: kiyam5
+
+services:
+  db:
+    image: postgres:17
+    container_name: kiyam5-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: kiyam
+      POSTGRES_USER: kiyam
+      POSTGRES_PASSWORD: kiyam
+
+    ports:
+      - "5437:5432"
+
+    volumes:
+      - kiyam5_pgdata:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kiyam -d kiyam"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  kiyam5_pgdata:
+    name: kiyam5_pgdata

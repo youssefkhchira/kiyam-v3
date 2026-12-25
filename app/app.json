@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Kiyam",
+    "slug": "kiyam",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "kiyam",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.kiyam.mobile"
+    },
+    "android": {
+      "package": "app.kiyam.mobile",
+      "usesCleartextTraffic": true
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Kiyam needs your photos so you can share them."
+        }
+      ],
+      "expo-font",
+      "expo-status-bar",
+      "expo-video"
+    ]
+  }
+}
