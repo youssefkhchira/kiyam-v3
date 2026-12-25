@@ -11,6 +11,8 @@ import { Btn, Txt } from '../components/ui';
 import { useAuth } from '../auth';
 import { storage } from '../storage';
 import { request } from '../api/client';
+import { clearSignalLocalData } from '../signal/client';
+import { clearSignalHistory } from '../signal/chat-history';
 import { useTheme } from '../prefs';
 import {
   approveNewDeviceLink,
@@ -54,7 +56,7 @@ export function DeviceLinkScreen({ navigation, route }: any) {
     let active = true;
     request<DeviceSummary[]>(`/api/signal/devices/${user.id}`)
       .then((rows) => {
-        if (active) setDevices(rows.filter((device) => device.enabled !== false));
+        if (active) setDevices(rows);
       })
       .catch((cause) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load linked devices.');
@@ -171,6 +173,12 @@ export function DeviceLinkScreen({ navigation, route }: any) {
     try {
       await request<void>(`/api/signal/devices/${deviceId}`, { method: 'DELETE' });
       setDevices((current) => current.filter((device) => device.deviceId !== deviceId));
+      if (deviceId === currentDeviceId && user) {
+        await clearSignalLocalData(String(user.id));
+        await clearSignalHistory(String(user.id));
+        setCurrentDeviceId(0);
+        setDeviceLinkRequired(true);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not unlink this device.');
     } finally {
