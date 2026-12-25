@@ -20,6 +20,24 @@ import { request, setSignalDeviceAuth } from '../api/client';
 import { storage as appStorage } from '../storage';
 import { getSignalClient, getSignalStorage, PENDING_DEVICE_LINK_KEY } from './client';
 
+const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function encodeBase64(bytes: Uint8Array): string {
+  let output = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i];
+    const hasB = i + 1 < bytes.length;
+    const hasC = i + 2 < bytes.length;
+    const b = hasB ? bytes[i + 1] : 0;
+    const c = hasC ? bytes[i + 2] : 0;
+    output += alphabet[a >> 2];
+    output += alphabet[((a & 3) << 4) | (b >> 4)];
+    output += hasB ? alphabet[((b & 15) << 2) | (c >> 6)] : '=';
+    output += hasC ? alphabet[c & 63] : '=';
+  }
+  return output;
+}
+
 type TransferQrPayload = {
   publicKey: string;
   version: number;
@@ -108,7 +126,7 @@ function createBackupStorage(store: Awaited<ReturnType<typeof getSignalStorage>>
 }
 
 /**
- * New device: create a short-lived QR pairing request and reserve a device slot.
+ * New device: create a short-lived QR request and hold its private transfer key locally.
  * The QR carries only an ephemeral public key and non-secret routing metadata.
  */
 export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkSession> {
@@ -121,7 +139,7 @@ export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkS
   const transferId = randomUUID();
   const deviceAuthToken = encodeBase64(getRandomBytes(32));
   const prepared = await prepareNewDeviceTransfer(transferDeviceInfo());
-  const deviceType: TransferQrPayload['deviceType'] =
+  const deviceType: TransferQrPayload['kiyamDeviceType'] =
     Platform.OS === 'web' ? 'web' : 'mobile';
 
   try {
