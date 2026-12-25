@@ -166,7 +166,7 @@ export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkS
  * and device confirmation to the user.
  */
 export async function approveNewDeviceLink(userId: string, qrCode: string): Promise<void> {
-  const primaryDeviceId = Number(await appStorage.get('kiyam.signal.deviceId') ?? '1');
+  const primaryDeviceId = Number(await appStorage.get(`kiyam.signal.deviceId:${userId}`) ?? '1');
   if (primaryDeviceId !== 1) {
     throw new Error('Only the primary device can approve a new device link.');
   }
@@ -265,8 +265,8 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
       throw restored.error ?? new Error('Could not restore the account identity.');
     }
 
-    await appStorage.set('kiyam.signal.deviceId', String(session.deviceId));
-    await appStorage.set('kiyam.signal.registrationId', String(session.registrationId));
+    await appStorage.set(`kiyam.signal.deviceId:${session.userId}`, String(session.deviceId));
+    await appStorage.set(`kiyam.signal.registrationId:${session.userId}`, String(session.registrationId));
 
     await getSignalClient(session.userId, { allowPendingDeviceLink: true });
     await localStore.deleteMetadata(PENDING_DEVICE_LINK_KEY);
@@ -290,7 +290,7 @@ export async function cancelNewDeviceLink(session: NewDeviceLinkSession): Promis
   ).catch(() => {});
   const localStore = await getSignalStorage(session.userId).catch(() => null);
   await localStore?.deleteMetadata(PENDING_DEVICE_LINK_KEY);
-  await appStorage.remove('kiyam.signal.deviceId');
-  await appStorage.remove('kiyam.signal.registrationId');
+  await appStorage.remove(`kiyam.signal.deviceId:${session.userId}`);
+  await appStorage.remove(`kiyam.signal.registrationId:${session.userId}`);
   wipeTransferKeys(session.keyPair);
 }
