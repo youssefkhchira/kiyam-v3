@@ -23,11 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/users")
 public class UserController {
 
-    private static final int PUBLIC_KEY_LENGTH = 32;
-    private static final int NONCE_LENGTH = 24;
-    private static final int MIN_CIPHERTEXT_LENGTH = 16;
-    private static final int BACKUP_VERSION = 1;
-
     private final UserRepository users;
     private final FollowRepository follows;
     private final NotificationRepository notifications;
@@ -69,120 +64,6 @@ public class UserController {
             );
     }
 
-    private User findForUpdate(Long id) {
-        return users.findByIdForUpdate(id)
-            .orElseThrow(() ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "User not found"
-                )
-            );
-    }
-
-    private byte[] decodeBase64(
-        String value,
-        String fieldName
-    ) {
-        try {
-            return Base64.getDecoder().decode(value);
-        } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Invalid Base64 value for " + fieldName
-            );
-        }
-    }
-
-    private void validateLength(
-        byte[] value,
-        int expectedLength,
-        String fieldName
-    ) {
-        if (value.length != expectedLength) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Invalid " + fieldName + " length"
-            );
-        }
-    }
-
-    private void validateEncryptionBackup(
-        String publicKeyValue,
-        String encryptedPrivateKeyValue,
-        String nonceValue,
-        Integer version
-    ) {
-        if (version == null || version != BACKUP_VERSION) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Unsupported encryption backup version"
-            );
-        }
-
-        byte[] publicKey = decodeBase64(
-            publicKeyValue,
-            "public key"
-        );
-
-        validateLength(
-            publicKey,
-            PUBLIC_KEY_LENGTH,
-            "public key"
-        );
-
-        byte[] encryptedPrivateKey = decodeBase64(
-            encryptedPrivateKeyValue,
-            "encrypted private key"
-        );
-
-        if (encryptedPrivateKey.length < MIN_CIPHERTEXT_LENGTH) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Encrypted private key is too short"
-            );
-        }
-
-        byte[] nonce = decodeBase64(
-            nonceValue,
-            "backup nonce"
-        );
-
-        validateLength(
-            nonce,
-            NONCE_LENGTH,
-            "backup nonce"
-        );
-    }
-
-    private boolean hasEncryptionIdentity(User user) {
-        return user.publicKey != null
-            || user.encryptionBackup != null
-            || user.encryptionBackupNonce != null
-            || user.encryptionBackupVersion != null;
-    }
-
-    private EncryptionBackupDto updateEncryptionBackup(
-        User user,
-        String publicKey,
-        String encryptedPrivateKey,
-        String nonce,
-        Integer version
-    ) {
-        user.publicKey = publicKey;
-        user.encryptionBackup = encryptedPrivateKey;
-        user.encryptionBackupNonce = nonce;
-        user.encryptionBackupVersion = version;
-
-        users.save(user);
-
-        return new EncryptionBackupDto(
-            user.publicKey,
-            user.encryptionBackup,
-            user.encryptionBackupNonce,
-            user.encryptionBackupVersion
-        );
-    }
-
     // --------------------------------------------------
     // CURRENT USER
     // --------------------------------------------------
@@ -205,15 +86,6 @@ public class UserController {
         Long me = Auth.me(authentication);
         User user = find(me);
 
-        if (
-            request.publicKey() != null &&
-            !request.publicKey().isBlank()
-        ) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Encryption keys must be managed through the encryption backup API"
-            );
-        }
 
         if (
             request.displayName() != null &&
@@ -243,113 +115,6 @@ public class UserController {
         users.save(user);
 
         return mapper.userDto(user, me);
-    }
-
-    // --------------------------------------------------
-    // INITIAL ENCRYPTION BACKUP
-    // --------------------------------------------------
-
-    @PutMapping("/me/encryption-backup")
-    @Transactional
-    public EncryptionBackupDto saveEncryptionBackup(
-        Authentication authentication,
-        @Valid @RequestBody SaveEncryptionBackupReq request
-    ) {
-        Long me = Auth.me(authentication);
-
-        // Lock the account row to prevent concurrent first setups.
-        User user = findForUpdate(me);
-
-        if (hasEncryptionIdentity(user)) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "An encryption identity already exists. "
-                    + "Use the explicit identity replacement endpoint."
-            );
-        }
-
-        validateEncryptionBackup(
-            request.publicKey(),
-            request.encryptedPrivateKey(),
-            request.nonce(),
-            request.version()
-        );
-
-        return updateEncryptionBackup(
-            user,
-            request.publicKey(),
-            request.encryptedPrivateKey(),
-            request.nonce(),
-            request.version()
-        );
-    }
-
-    // --------------------------------------------------
-    // EXPLICIT ENCRYPTION IDENTITY REPLACEMENT
-    // --------------------------------------------------
-
-    @PutMapping("/me/encryption-backup/replace")
-    @Transactional
-    public EncryptionBackupDto replaceEncryptionBackup(
-        Authentication authentication,
-        @Valid @RequestBody ReplaceEncryptionBackupReq request
-    ) {
-        Long me = Auth.me(authentication);
-
-        User user = findForUpdate(me);
-
-        if (!encoder.matches(request.password(), user.passwordHash)) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "Wrong password"
-            );
-        }
-
-        validateEncryptionBackup(
-            request.publicKey(),
-            request.encryptedPrivateKey(),
-            request.nonce(),
-            request.version()
-        );
-
-        return updateEncryptionBackup(
-            user,
-            request.publicKey(),
-            request.encryptedPrivateKey(),
-            request.nonce(),
-            request.version()
-        );
-    }
-
-    // --------------------------------------------------
-    // DOWNLOAD ENCRYPTED KEY BACKUP
-    // --------------------------------------------------
-
-    @GetMapping("/me/encryption-backup")
-    public EncryptionBackupDto getEncryptionBackup(
-        Authentication authentication
-    ) {
-        Long me = Auth.me(authentication);
-        User user = find(me);
-
-        if (
-            user.encryptionBackup == null ||
-            user.encryptionBackupNonce == null ||
-            user.publicKey == null ||
-            user.encryptionBackupVersion == null
-        ) {
-            throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "No encryption backup exists for this account"
-            );
-        }
-
-        return new EncryptionBackupDto(
-            user.publicKey,
-            user.encryptionBackup,
-            user.encryptionBackupNonce,
-            user.encryptionBackupVersion
-        );
     }
 
     // --------------------------------------------------
