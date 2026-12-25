@@ -4,7 +4,6 @@ import * as SQLite from 'expo-sqlite';
 import { getRandomBytes } from 'expo-crypto';
 import { openDB, type IDBPDatabase } from 'idb';
 import { gcm } from '@noble/ciphers/aes.js';
-import { storage as appStorage } from '../storage';
 import type { DecryptedSignalMessage } from './client';
 
 type StoredMessage = {
@@ -207,5 +206,4 @@ export async function clearSignalHistory(userId: string): Promise<void> {
     const db = await nativeDb(userId);
     await db.runAsync('DELETE FROM messages');
   }
-  void appStorage;
 }
