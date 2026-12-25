@@ -245,7 +245,10 @@ public class SignalRelayController {
   @Transactional
   public Map<String,Object> send(Authentication a,@RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
       @RequestHeader("X-Kiyam-Device-Token") String deviceToken,@Valid @RequestBody SendEnvelopeReq r) {
-    Long uid=me(a); requireDevice(uid,r.senderDeviceId(),headerDeviceId,deviceToken); SignalDevice target=own(r.targetUserId(),r.targetDeviceId());
+    Long uid=me(a); requireDevice(uid,r.senderDeviceId(),headerDeviceId,deviceToken);
+    SignalDevice sender=own(uid,r.senderDeviceId());
+    if(!sender.registered) throw new ResponseStatusException(HttpStatus.CONFLICT,"Sender device is not registered");
+    SignalDevice target=own(r.targetUserId(),r.targetDeviceId());
     if(!target.registered) throw new ResponseStatusException(HttpStatus.CONFLICT,"Recipient device is not registered");
     if(r.clientMessageId().length()>128 || r.timestamp()<0
         || r.contentKind()!=null && r.contentKind().length()>24
@@ -297,9 +300,10 @@ public class SignalRelayController {
       @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
       @RequestHeader("X-Kiyam-Device-Token") String deviceToken) {
     Long uid=me(a);requireDevice(uid,deviceId,headerDeviceId,deviceToken);
-    SignalEnvelope e=envelopes.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+    SignalEnvelope e=envelopes.findById(id).orElse(null);
+    if(e==null) return;
     if(!e.targetUserId.equals(uid)||!e.targetDeviceId.equals(deviceId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-    e.delivered=true; envelopes.save(e);
+    envelopes.delete(e);
   }
 
   public record CreateDeviceTransferReq(@NotNull UUID transferId,@NotNull Integer registrationId,
