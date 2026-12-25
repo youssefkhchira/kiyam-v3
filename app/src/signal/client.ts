@@ -24,6 +24,7 @@ type SignalStore = Awaited<ReturnType<typeof expoStore>>;
 let activeStorage: SignalStore | null = null;
 let activeStorageUserId: string | null = null;
 let initialization: Promise<SignalClient> | null = null;
+export const PENDING_DEVICE_LINK_KEY = 'kiyam:pending-device-link:v1';
 const messageListeners = new Set<(message: DecryptedSignalMessage) => void>();
 const recentMessages = new Map<string, DecryptedSignalMessage>();
 
@@ -78,6 +79,9 @@ export async function getSignalClient(userId: string): Promise<SignalClient> {
   initialization = (async () => {
     if (activeClient) await stopSignalClient();
     const storage = await getSignalStorage(userId);
+    if (await storage.getMetadata(PENDING_DEVICE_LINK_KEY)) {
+      throw new Error('This device has an unfinished QR link. Open Settings → Link a device to continue or cancel it.');
+    }
     const savedDeviceId = Number(await appStorage.get('kiyam.signal.deviceId') ?? '1');
     const deviceId = Number.isSafeInteger(savedDeviceId) && savedDeviceId >= 1 ? savedDeviceId : 1;
 
