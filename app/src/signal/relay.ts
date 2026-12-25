@@ -195,6 +195,19 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
         if (rows.length) options?.onBatchEnd?.();
       } catch (error) {
         const status = (error as Error & { status?: number }).status;
+        // A primary device can safely recreate its relay record after an
+        // account-authenticated 404. The server permits this only when no
+        // other enabled device exists; secondary devices must use QR linking.
+        if (status === 404 && deviceId === 1) {
+          try {
+            await this.registerDevice(userId, { deviceId: 1, deviceType: 'mobile' });
+            this.setState('reconnecting');
+            console.info('[Signal relay] Primary device registration restored; polling will retry.');
+            return;
+          } catch (recoveryError) {
+            console.warn('[Signal relay] Primary device recovery was rejected.', recoveryError);
+          }
+        }
         if (status === 403 || status === 404) {
           stopped = true;
           if (timer) clearInterval(timer);
@@ -203,7 +216,10 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
           return;
         }
         this.setState('reconnecting');
-        console.warn('[Signal relay] Poll failed; it will retry.', error);
+        console.warn('[Signal relay] Poll failed.', {
+          status: status ?? 'unknown',
+          message: error instanceof Error ? error.message : String(error),
+        });
       } finally {
         polling = false;
       }
