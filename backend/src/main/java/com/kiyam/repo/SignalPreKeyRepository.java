@@ -10,6 +10,8 @@ public interface SignalPreKeyRepository extends JpaRepository<SignalPreKey,Long>
   List<SignalPreKey> findByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(Long userId,Integer deviceId,String keyType);
   long countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(Long userId,Integer deviceId,String keyType);
   Optional<SignalPreKey> findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdAsc(Long userId,Integer deviceId,String keyType);
+  Optional<SignalPreKey> findByUserIdAndDeviceIdAndKeyTypeAndKeyId(Long userId,Integer deviceId,String keyType,Integer keyId);
+  void deleteByUserIdAndDeviceIdAndKeyTypeAndConsumedTrue(Long userId,Integer deviceId,String keyType);
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select p from SignalPreKey p where p.userId=:uid and p.deviceId=:did and p.keyType=:type and p.consumed=false order by p.id")
   List<SignalPreKey> lockAvailable(@Param("uid") Long uid,@Param("did") Integer did,@Param("type") String type);
