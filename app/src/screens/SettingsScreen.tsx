@@ -165,6 +165,11 @@ export function SettingsScreen({ navigation }: any) {
 
 
       <View style={{ gap: 12 }}>
+        <Txt weight="bold" size={17}>Devices</Txt>
+        <Btn variant="outline" title="Link a device" onPress={() => navigation.navigate('DeviceLink')} />
+      </View>
+
+      <View style={{ gap: 12 }}>
         <Txt weight="bold" size={17}>
           {t('dangerZone')} · @{user?.username}
         </Txt>
