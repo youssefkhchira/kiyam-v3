@@ -3,19 +3,20 @@ package com.kiyam.service;
 import com.kiyam.model.Post;
 import com.kiyam.repo.*;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Removes a user and everything that belongs to them: posts (+ their comments, reactions, files), activity, follows, messages, notifications. */
 @Service
 public class AccountService {
   private final UserRepository users; private final PostRepository posts; private final CommentRepository comments;
-  private final ReactionRepository reactions; private final FollowRepository follows; private final MessageRepository messages;
-  private final NotificationRepository notifications; private final MediaService media;
+  private final ReactionRepository reactions; private final FollowRepository follows;
+  private final NotificationRepository notifications; private final MediaService media; private final JdbcTemplate jdbc;
 
   public AccountService(UserRepository users, PostRepository posts, CommentRepository comments, ReactionRepository reactions,
-                        FollowRepository follows, MessageRepository messages, NotificationRepository notifications, MediaService media) {
+                        FollowRepository follows, NotificationRepository notifications, MediaService media, JdbcTemplate jdbc) {
     this.users = users; this.posts = posts; this.comments = comments; this.reactions = reactions;
-    this.follows = follows; this.messages = messages; this.notifications = notifications; this.media = media;
+    this.follows = follows; this.notifications = notifications; this.media = media; this.jdbc = jdbc;
   }
 
   @Transactional
@@ -30,7 +31,11 @@ public class AccountService {
     comments.deleteByAuthorId(userId);
     reactions.deleteByUserId(userId);
     follows.deleteByFollowerIdOrFollowingId(userId, userId);
-    messages.deleteBySenderIdOrRecipientId(userId, userId);
+    Boolean legacyMessagesExist = jdbc.queryForObject(
+      "SELECT to_regclass('public.messages') IS NOT NULL", Boolean.class);
+    if (Boolean.TRUE.equals(legacyMessagesExist)) {
+      jdbc.update("DELETE FROM messages WHERE sender_id = ? OR recipient_id = ?", userId, userId);
+    }
     notifications.deleteByUserIdOrActorId(userId, userId);
     users.findById(userId).ifPresent(u -> { media.delete(u.avatarUrl); users.delete(u); });
   }
