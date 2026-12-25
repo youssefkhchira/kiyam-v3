@@ -10,6 +10,7 @@ import type {
   Unsubscribe,
 } from '@open-e2ee/signal-protocol-sdk/remote/signal-relay/types';
 import { request } from '../api/client';
+import { randomUUID } from 'expo-crypto';
 
 type DeviceDto = {
   deviceId: number;
@@ -144,7 +145,7 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
         messageType: envelope.messageType,
         deliveryClass: envelope.deliveryClass,
         timestamp: envelope.timestamp,
-        clientMessageId: envelope.clientMessageId ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        clientMessageId: envelope.clientMessageId ?? randomUUID(),
         contentKind: envelope.contentKind,
         operationEpochMilliseconds: envelope.operationEpochMilliseconds,
         declaredDeviceIds: envelope.declaredDeviceIds,
