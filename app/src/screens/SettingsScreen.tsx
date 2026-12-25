@@ -30,7 +30,7 @@ async function reloadApp() {
 }
 
 export function SettingsScreen({ navigation }: any) {
-  const { logout, user } = useAuth();
+  const { logout, user, signalSetupError } = useAuth();
 
   const {
     t,
@@ -167,6 +167,7 @@ export function SettingsScreen({ navigation }: any) {
       <View style={{ gap: 12 }}>
         <Txt weight="bold" size={17}>Devices</Txt>
         <Btn variant="outline" title="Link a device" onPress={() => navigation.navigate('DeviceLink')} />
+        {signalSetupError ? <Txt size={12} style={{ color: c.danger }}>{signalSetupError}</Txt> : null}
       </View>
 
       <View style={{ gap: 12 }}>
