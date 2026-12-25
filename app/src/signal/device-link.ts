@@ -258,56 +258,58 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
     `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}`,
   );
   if (response.status === 'PENDING') return false;
-  if (response.status === 'COMPLETE') return true;
-  if (response.status !== 'APPROVED' || response.deviceId === null || !response.senderPublicKey ||
-      !response.ciphertext || !response.iv || !response.authTag ||
-      response.backupVersion !== 2 || response.backupTimestamp === null ||
-      response.backupSizeBytes === null) {
-    throw new Error('The device-link transfer is incomplete or invalid.');
+  if (!response.deviceId || !response.senderPublicKey && response.status !== 'COMPLETE') {
+    throw new Error('The linked device transfer is incomplete.');
+  }
+  if (response.status !== 'APPROVED' && response.status !== 'COMPLETE') {
+    throw new Error('The device transfer was rejected or expired.');
   }
 
-  const derived = await deriveTransferKeys(session.keyPair.privateKey, response.senderPublicKey);
-  try {
-    const backup = await decryptBackup({
-      ciphertext: response.ciphertext,
-      iv: response.iv,
-      authTag: response.authTag,
+  const localStore = await getSignalStorage(session.userId);
+  session.deviceId = response.deviceId;
+
+  if (response.status === 'APPROVED') {
+    const encryptedBackup = {
+      ciphertext: response.ciphertext!,
+      iv: response.iv!,
+      authTag: response.authTag!,
       metadata: {
-        version: response.backupVersion,
-        timestamp: response.backupTimestamp,
-        sizeBytes: response.backupSizeBytes,
+        version: response.backupVersion!,
+        timestamp: response.backupTimestamp!,
+        sizeBytes: response.backupSizeBytes!,
       },
-    }, derived.encryptionKey);
-
-    const localStore = await getSignalStorage(session.userId);
-    const restored = await restoreDeviceBackup(
-      backup,
-      createBackupStorage(localStore, session.registrationId),
+    };
+    const backup = await decryptBackup(
+      encryptedBackup,
+      session.keyPair.secret,
+      session.keyPair.privateKey,
     );
-    if (restored.status !== 'complete') {
-      throw restored.error ?? new Error('Could not restore the account identity.');
-    }
 
-    session.deviceId = response.deviceId;
-    await appStorage.set(`kiyam.signal.deviceId:${session.userId}`, String(session.deviceId));
-    await appStorage.set(`kiyam.signal.registrationId:${session.userId}`, String(session.registrationId));
-    await appStorage.set(`kiyam.signal.deviceAuthToken:${session.userId}`, session.deviceAuthToken);
-    setSignalDeviceAuth(session.deviceId, session.deviceAuthToken);
+    await restoreDeviceBackup(
+      createBackupStorage(localStore),
+      backup,
+      session.registrationId,
+    );
+  }
 
-    await getSignalClient(session.userId, { allowPendingDeviceLink: true });
-    await localStore.deleteMetadata(PENDING_DEVICE_LINK_KEY);
-    await appStorage.remove(`kiyam.signal.pendingDeviceAuthToken:${session.userId}`);
+  await appStorage.set(`kiyam.signal.deviceId:${session.userId}`, String(session.deviceId));
+  await appStorage.set(`kiyam.signal.registrationId:${session.userId}`, String(session.registrationId));
+  await appStorage.set(`kiyam.signal.deviceAuthToken:${session.userId}`, session.deviceAuthToken);
+  setSignalDeviceAuth(session.deviceId, session.deviceAuthToken);
 
+  await getSignalClient(session.userId, { allowPendingDeviceLink: true });
+
+  if (response.status === 'APPROVED') {
     await request<void>(
       `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}/complete?deviceId=${session.deviceId}`,
       { method: 'POST' },
     );
-    wipeTransferKeys(session.keyPair);
-    return true;
-  } finally {
-    derived.encryptionKey.fill(0);
-    derived.authenticationKey.fill(0);
   }
+
+  await localStore.deleteMetadata(PENDING_DEVICE_LINK_KEY);
+  await appStorage.remove(`kiyam.signal.pendingDeviceAuthToken:${session.userId}`);
+  wipeTransferKeys(session.keyPair);
+  return true;
 }
 
 export async function cancelNewDeviceLink(session: NewDeviceLinkSession): Promise<void> {
