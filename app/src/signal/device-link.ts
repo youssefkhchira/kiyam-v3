@@ -262,14 +262,15 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
       throw restored.error ?? new Error('Could not restore the account identity.');
     }
 
+    await appStorage.set('kiyam.signal.deviceId', String(session.deviceId));
+    await appStorage.set('kiyam.signal.registrationId', String(session.registrationId));
+
     await request<void>(
       `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}/complete?deviceId=${session.deviceId}`,
       { method: 'POST' },
     );
 
     await getSignalClient(session.userId);
-    await appStorage.set('kiyam.signal.deviceId', String(session.deviceId));
-    await appStorage.set('kiyam.signal.registrationId', String(session.registrationId));
     wipeTransferKeys(session.keyPair);
     return true;
   } finally {
