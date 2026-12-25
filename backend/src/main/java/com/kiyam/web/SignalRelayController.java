@@ -128,7 +128,7 @@ public class SignalRelayController {
         SignalPreKey current=existing.get();
         if(!current.publicKey.equals(k.publicKey()) || !Objects.equals(current.signature,k.signature()))
           throw new ResponseStatusException(HttpStatus.CONFLICT,"A different public key already uses this prekey ID");
-        current.consumed=false;
+        // Idempotent retries must never resurrect a one-time prekey already consumed.
         prekeys.save(current);
       } else {
         SignalPreKey p=new SignalPreKey(); p.userId=uid;p.deviceId=deviceId;p.keyType=k.type();p.keyId=k.keyId();p.publicKey=k.publicKey();p.signature=k.signature();prekeys.save(p);
@@ -215,7 +215,13 @@ public class SignalRelayController {
     if(r.ciphertext().length()>1000000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Envelope too large");
     SignalEnvelope e=envelopes.findBySenderUserIdAndClientMessageId(uid,r.clientMessageId()).orElseGet(SignalEnvelope::new);
     if(e.id==null) e.id=UUID.randomUUID();
-    if(e.senderUserId!=null) return Map.of("messageId",e.id.toString(),"serverTimestamp",e.createdAt.toEpochMilli(),"duplicate",true);
+    if(e.senderUserId!=null) {
+      boolean same=e.targetUserId.equals(r.targetUserId()) && e.targetDeviceId.equals(r.targetDeviceId())
+        && e.senderDeviceId.equals(r.senderDeviceId()) && e.messageType.equals(r.messageType())
+        && e.deliveryClass.equals(r.deliveryClass()) && e.ciphertext.equals(r.ciphertext());
+      if(!same) throw new ResponseStatusException(HttpStatus.CONFLICT,"Client message ID was already used for a different envelope");
+      return Map.of("messageId",e.id.toString(),"serverTimestamp",e.createdAt.toEpochMilli(),"duplicate",true);
+    }
     e.targetUserId=r.targetUserId();e.targetDeviceId=r.targetDeviceId();e.senderUserId=uid;e.senderDeviceId=r.senderDeviceId();
     e.messageType=r.messageType();e.deliveryClass=r.deliveryClass();e.timestamp=r.timestamp();e.clientMessageId=r.clientMessageId();
     e.contentKind=r.contentKind();e.operationEpochMilliseconds=r.operationEpochMilliseconds();
