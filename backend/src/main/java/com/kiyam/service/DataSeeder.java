@@ -2,8 +2,6 @@ package com.kiyam.service;
 
 import com.kiyam.model.*;
 import com.kiyam.repo.*;
-import java.security.SecureRandom;
-import java.util.Base64;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -24,12 +22,10 @@ public class DataSeeder implements CommandLineRunner {
       {"karim", "Karim Jebali", "Football and film.", "What a match last night!"},
       {"nour", "Nour Mansouri", "Learning Arabic calligraphy.", "قيام: to rise, to stand. My word for the year."}
     };
-    SecureRandom rnd = new SecureRandom();
     for (String[] s : seed) {
       User u = new User();
       u.username = s[0]; u.email = s[0] + "@kiyam.app"; u.passwordHash = encoder.encode("password123");
       u.displayName = s[1]; u.bio = s[2];
-      byte[] k = new byte[32]; rnd.nextBytes(k); u.publicKey = Base64.getEncoder().encodeToString(k); // placeholder: seeded users have no device key
       users.save(u);
       Post p = new Post(); p.authorId = u.id; p.text = s[3]; posts.save(p);
     }
