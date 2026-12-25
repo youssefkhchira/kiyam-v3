@@ -12,6 +12,8 @@ import {
 import { api } from '../api';
 import { Btn, Field, Txt } from '../components/ui';
 import { useAuth } from '../auth';
+import { clearSignalLocalData } from '../signal/client';
+import { clearSignalHistory } from '../signal/chat-history';
 import { LANGS } from '../i18n';
 import { Mode, usePrefs, useTheme } from '../prefs';
 
@@ -107,6 +109,14 @@ export function SettingsScreen({ navigation }: any) {
     try {
       await api.deleteMe(password);
       setConfirm(false);
+      if (user) {
+        await clearSignalLocalData(String(user.id)).catch((cause) =>
+          console.warn('[Signal] Could not fully erase local protocol keys:', cause)
+        );
+        await clearSignalHistory(String(user.id)).catch((cause) =>
+          console.warn('[Signal] Could not fully erase local chat history:', cause)
+        );
+      }
       await logout();
     } catch (e: any) {
       setError(e.message || 'Could not delete your account.');
