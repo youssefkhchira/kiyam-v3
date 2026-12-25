@@ -34,7 +34,10 @@
     "react-native-screens": "~4.31.0",
     "react-native-web": "^0.21.0",
     "tweetnacl": "^1.0.3",
-    "tweetnacl-util": "^0.15.1"
+    "tweetnacl-util": "^0.15.1",
+    "@open-e2ee/signal-protocol-sdk": "^15.3.0",
+    "react-native-get-random-values": "^2.0.0",
+    "expo-sqlite": "~58.0.20"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
