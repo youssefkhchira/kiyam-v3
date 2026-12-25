@@ -284,17 +284,20 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
         sizeBytes: response.backupSizeBytes!,
       },
     };
-    const backup = await decryptBackup(
-      encryptedBackup,
-      session.keyPair.secret,
-      session.keyPair.privateKey,
-    );
-
-    await restoreDeviceBackup(
-      createBackupStorage(localStore),
-      backup,
-      session.registrationId,
-    );
+    const derived = await deriveTransferKeys(session.keyPair.privateKey, response.senderPublicKey!);
+    try {
+      const backup = await decryptBackup(encryptedBackup, derived.encryptionKey);
+      const restored = await restoreDeviceBackup(
+        backup,
+        createBackupStorage(localStore, session.registrationId),
+      );
+      if (restored.status !== 'complete') {
+        throw restored.error ?? new Error('The account identity could not be restored.');
+      }
+    } finally {
+      derived.encryptionKey.fill(0);
+      derived.authenticationKey.fill(0);
+    }
   }
 
   await appStorage.set(`kiyam.signal.deviceId:${session.userId}`, String(session.deviceId));
