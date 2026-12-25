@@ -10,8 +10,10 @@ import java.util.UUID;
 public class SignalDeviceTransfer {
   @Id public UUID id;
   @Column(name="user_id",nullable=false) public Long userId;
-  @Column(name="device_id",nullable=false) public Integer deviceId;
+  @Column(name="device_id") public Integer deviceId;
   @Column(name="registration_id",nullable=false) public Integer registrationId;
+  @Column(name="device_type",nullable=false,length=16) public String deviceType;
+  @Column(name="new_device_auth_token_hash",nullable=false,length=64) public String newDeviceAuthTokenHash;
   @Column(name="receiver_public_key",nullable=false,length=128) public String receiverPublicKey;
   @Column(name="sender_public_key",length=128) public String senderPublicKey;
   @Column(name="ciphertext",columnDefinition="TEXT") public String ciphertext;
