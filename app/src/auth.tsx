@@ -8,14 +8,28 @@ import React, {
 } from 'react';
 
 import { api } from './api';
-import { setOnUnauthorized, setToken } from './api/client';
+import { request, setOnUnauthorized, setToken } from './api/client';
 import { User } from './api/types';
 import { storage } from './storage';
-import { stopSignalClient } from './signal/client';
+import {
+  getSignalClient,
+  getSignalStorage,
+  PENDING_DEVICE_LINK_KEY,
+  stopSignalClient,
+} from './signal/client';
+
+type DeviceSummary = {
+  deviceId: number;
+  registered: boolean;
+  enabled: boolean;
+};
 
 type Ctx = {
   user: User | null;
   loading: boolean;
+  deviceLinkRequired: boolean;
+  signalSetupError: string | null;
+  setDeviceLinkRequired: (required: boolean) => void;
   login: (login: string, password: string) => Promise<void>;
   register: (data: {
     username: string;
@@ -33,6 +47,51 @@ const AuthCtx = createContext<Ctx>(null as any);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deviceLinkRequired, setDeviceLinkRequired] = useState(false);
+  const [signalSetupError, setSignalSetupError] = useState<string | null>(null);
+
+  const initializeSignalDevice = useCallback(async (account: User) => {
+    const userId = String(account.id);
+    setSignalSetupError(null);
+    try {
+      const localStore = await getSignalStorage(userId);
+      if (await localStore.getMetadata(PENDING_DEVICE_LINK_KEY)) {
+        setDeviceLinkRequired(true);
+        return;
+      }
+
+      const devices = await request<DeviceSummary[]>(`/api/signal/devices/${account.id}`);
+      const savedDeviceId = await storage.get(`kiyam.signal.deviceId:${userId}`);
+
+      if (savedDeviceId) {
+        const deviceId = Number(savedDeviceId);
+        const registered = devices.some((device) =>
+          device.deviceId === deviceId && device.enabled && device.registered
+        );
+        if (!registered) {
+          setDeviceLinkRequired(true);
+          return;
+        }
+        await getSignalClient(userId);
+        setDeviceLinkRequired(false);
+        return;
+      }
+
+      // The first device on a new account becomes the primary device.
+      // A later device must be linked by scanning a QR from an existing one.
+      if (devices.length === 0) {
+        await storage.set(`kiyam.signal.deviceId:${userId}`, '1');
+        await getSignalClient(userId);
+        setDeviceLinkRequired(false);
+      } else {
+        setDeviceLinkRequired(true);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Signal setup failed.';
+      console.error('[Signal] Device initialization failed:', error);
+      setSignalSetupError(message);
+    }
+  }, []);
 
   const logout = useCallback(async () => {
     await stopSignalClient().catch((error) => {
@@ -41,13 +100,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     await storage.remove('kiyam.token');
     setUser(null);
+    setDeviceLinkRequired(false);
+    setSignalSetupError(null);
   }, []);
 
   const finish = useCallback(async (result: { token: string; user: User }) => {
     setToken(result.token);
     await storage.set('kiyam.token', result.token);
     setUser(result.user);
-  }, []);
+    await initializeSignalDevice(result.user);
+  }, [initializeSignalDevice]);
 
   useEffect(() => {
     let active = true;
@@ -63,7 +125,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setToken(token);
           try {
             const account = await api.me();
-            if (active) setUser(account);
+            if (active) {
+              setUser(account);
+              await initializeSignalDevice(account);
+            }
           } catch {
             if (active) await logout();
           }
@@ -77,11 +142,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [logout]);
+  }, [logout, initializeSignalDevice]);
 
   const value = useMemo<Ctx>(() => ({
     user,
     loading,
+    deviceLinkRequired,
+    signalSetupError,
+    setDeviceLinkRequired,
     setUser,
     logout,
     login: async (login, password) => {
@@ -90,7 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     register: async (data) => {
       await finish(await api.register(data));
     },
-  }), [user, loading, logout, finish]);
+  }), [user, loading, deviceLinkRequired, signalSetupError, logout, finish]);
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
