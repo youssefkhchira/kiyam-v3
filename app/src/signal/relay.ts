@@ -227,20 +227,9 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
   }
 
   async registerDevice(userId: string, device: DeviceRegistration): Promise<number> {
-    const random = getRandomBytes(2);
-    const registrationId = (((random[0] << 8) | random[1]) % 16380) + 1;
-    const result = await request<number>('/api/signal/devices', {
-      method: 'POST',
-      body: {
-        registrationId,
-        deviceType: device.deviceType ?? 'mobile',
-        encryptedDeviceName: device.encryptedDeviceName
-          ? encodeBase64(new Uint8Array(device.encryptedDeviceName))
-          : null,
-      },
-    });
     void userId;
-    return result;
+    void device;
+    throw new Error('Kiyam devices must be registered through the primary-approved QR pairing flow.');
   }
 
   async removeDevice(userId: string, deviceId: number): Promise<void> {
