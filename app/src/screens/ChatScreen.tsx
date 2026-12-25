@@ -86,12 +86,19 @@ export function ChatScreen({
       loadSignalConversation(String(user.id), directConversationId(String(user.id), String(peer.id)))
         .then((history) => {
           if (active) {
-            setMessages(history.map((message) => ({
-              id: message.messageId,
-              senderId: message.senderId,
-              content: message.content,
-              timestamp: message.timestamp,
-            })));
+            setMessages((previous) => {
+              const merged = new Map<string, ChatRow>();
+              for (const message of history) {
+                merged.set(message.messageId, {
+                  id: message.messageId,
+                  senderId: message.senderId,
+                  content: message.content,
+                  timestamp: message.timestamp,
+                });
+              }
+              for (const message of previous) merged.set(message.id, message);
+              return [...merged.values()].sort((a, b) => b.timestamp - a.timestamp);
+            });
           }
         })
         .catch((error) => console.warn('[Signal] Could not load local conversation history:', error));
