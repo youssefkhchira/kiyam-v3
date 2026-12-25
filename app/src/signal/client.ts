@@ -29,12 +29,14 @@ export const PENDING_DEVICE_LINK_KEY = 'kiyam:pending-device-link:v1';
 const messageListeners = new Set<(message: DecryptedSignalMessage) => void>();
 const recentMessages = new Map<string, DecryptedSignalMessage>();
 
-function publishMessage(message: DecryptedSignalMessage): void {
+async function publishMessage(message: DecryptedSignalMessage): Promise<void> {
   recentMessages.set(message.conversationId, message);
   if (activeUserId) {
-    void saveSignalMessage(activeUserId, message).catch((error) => {
+    try {
+      await saveSignalMessage(activeUserId, message);
+    } catch (error) {
       console.error('[Signal] Could not persist encrypted local chat history:', error);
-    });
+    }
   }
   for (const listener of messageListeners) listener(message);
 }
@@ -43,14 +45,14 @@ export function getRecentSignalConversations(): DecryptedSignalMessage[] {
   return [...recentMessages.values()].sort((a, b) => b.timestamp - a.timestamp);
 }
 
-export function recordOutgoingSignalMessage(
+export async function recordOutgoingSignalMessage(
   conversationId: string,
   senderId: string,
   messageId: string,
   content: string,
   timestamp: number,
-): void {
-  publishMessage({
+): Promise<void> {
+  return publishMessage({
     messageId,
     conversationId,
     senderId,
@@ -111,7 +113,7 @@ export async function getSignalClient(userId: string, options?: { allowPendingDe
           serverTimestamp: message.serverTimestamp,
           isGroup: message.isGroup,
         };
-        publishMessage(normalized);
+        await publishMessage(normalized);
       });
 
       activeUserId = userId;
