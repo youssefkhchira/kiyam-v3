@@ -333,10 +333,9 @@ public class SignalRelayController {
       @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
       @RequestHeader("X-Kiyam-Device-Token") String primaryToken,@Valid @RequestBody ApproveDeviceTransferReq r) {
     Long uid=me(a);
-    if(headerDeviceId!=1) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Only the primary device can approve a link");
-    requireDevice(uid,1,headerDeviceId,primaryToken);
-    SignalDevice primary=own(uid,1);
-    if(!primary.registered) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Primary device is not initialized");
+    requireDevice(uid,headerDeviceId,headerDeviceId,primaryToken);
+    SignalDevice approver=own(uid,headerDeviceId);
+    if(!approver.registered) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Approving device is not initialized");
     SignalDeviceTransfer transfer=transfers.findById(transferId)
       .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Transfer expired or not found"));
     if(!transfer.userId.equals(uid) || !"PENDING".equals(transfer.status))
