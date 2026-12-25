@@ -169,8 +169,10 @@ public class SignalRelayController {
   public record PreKey(@NotBlank String type,@NotNull Integer keyId,@NotBlank String publicKey,String signature) {}
   @PostMapping("/prekeys")
   @Transactional
-  public void uploadPreKeys(Authentication a,@RequestParam Integer deviceId,@Valid @RequestBody PreKeyUploadReq r) {
-    Long uid=me(a); own(uid,deviceId);
+  public void uploadPreKeys(Authentication a,@RequestParam Integer deviceId,
+      @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String deviceToken,@Valid @RequestBody PreKeyUploadReq r) {
+    Long uid=me(a); requireDevice(uid,deviceId,headerDeviceId,deviceToken);
     if(r.keys().size()>202) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Too many prekeys in one upload");
     for(PreKey k:r.keys()) {
       if(!Set.of("ecPreKey","ecSignedPreKey","kemOneTimePreKey","kemLastResortPreKey").contains(k.type())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unknown prekey type");
@@ -220,9 +222,11 @@ public class SignalRelayController {
   }
 
   @GetMapping("/prekeys/{userId}/{deviceId}/inventory")
-  public Map<String,Object> inventory(Authentication a,@PathVariable Long userId,@PathVariable Integer deviceId) {
+  public Map<String,Object> inventory(Authentication a,@PathVariable Long userId,@PathVariable Integer deviceId,
+      @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String deviceToken) {
     requireUser(userId);
-    own(userId,deviceId);
+    requireDevice(userId,deviceId,headerDeviceId,deviceToken);
     SignalPreKey signed=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdAsc(userId,deviceId,"ecSignedPreKey").orElse(null);
     SignalPreKey kem=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdAsc(userId,deviceId,"kemLastResortPreKey").orElse(null);
     Map<String,Object> result=new LinkedHashMap<>();
@@ -242,8 +246,10 @@ public class SignalRelayController {
 
   @DeleteMapping("/prekeys/stale-kem")
   @Transactional
-  public Map<String,Integer> clearStaleKemPreKeys(Authentication a,@RequestParam Integer deviceId) {
-    Long uid=me(a); own(uid,deviceId);
+  public Map<String,Integer> clearStaleKemPreKeys(Authentication a,@RequestParam Integer deviceId,
+      @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String deviceToken) {
+    Long uid=me(a); requireDevice(uid,deviceId,headerDeviceId,deviceToken);
     long before=prekeys.countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(uid,deviceId,"kemOneTimePreKey");
     prekeys.deleteByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(uid,deviceId,"kemOneTimePreKey");
     return Map.of("cleared",Math.toIntExact(before));
