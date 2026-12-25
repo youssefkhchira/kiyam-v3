@@ -1,4 +1,4 @@
-
+import { Platform } from 'react-native';
 import { request } from './client';
 
 import {
@@ -234,19 +234,31 @@ export const api = {
     file?: File;
   }) {
     const form = new FormData();
+    const mime = asset.mimeType ?? 'application/octet-stream';
+    const extension = mime.split('/')[1]?.split(';')[0] ?? 'bin';
+    const name = asset.fileName ?? `upload.${extension}`;
 
-    const mime = asset.mimeType ?? 'image/jpeg';
+    if (Platform.OS === 'web') {
+      // Browser FormData accepts Blob/File values, not React Native's
+      // { uri, name, type } file descriptor.
+      const file = asset.file ?? await fetch(asset.uri).then(async response => {
+        if (!response.ok) {
+          throw new Error(`Unable to read the selected media (${response.status})`);
+        }
+        return response.blob();
+      });
 
-    const name =
-      asset.fileName ??
-      `upload.${mime.split('/')[1] ?? 'jpg'}`;
-
-    if (asset.file) {
-      form.append('file', asset.file, name);
+      form.append('file', file, name);
     } else {
+      // React Native FormData requires this descriptor shape. Passing a
+      // browser File here can trigger "unsupported FormDataPart implementation".
       form.append(
         'file',
-        { uri: asset.uri, name, type: mime } as any
+        {
+          uri: asset.uri,
+          name,
+          type: mime,
+        } as any
       );
     }
 
