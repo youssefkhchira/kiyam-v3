@@ -178,27 +178,6 @@ export async function getPendingNewDeviceLink(userId: string): Promise<NewDevice
   }
 }
 
-/**
- * Primary device: scan and approve a QR code after showing explicit account
- * and device confirmation to the user.
- */
-export async function getPendingNewDeviceLink(userId: string): Promise<NewDeviceLinkSession | null> {
-  const localStore = await getSignalStorage(userId);
-  const value = await localStore.getMetadata(PENDING_DEVICE_LINK_KEY);
-  if (!value) return null;
-  try {
-    const session = JSON.parse(value) as NewDeviceLinkSession;
-    if (session.userId !== userId || !session.transferId ||
-        !session.keyPair?.privateKey || !session.keyPair?.publicKey) {
-      throw new Error('Invalid pending device-link session.');
-    }
-    return session;
-  } catch {
-    await localStore.deleteMetadata(PENDING_DEVICE_LINK_KEY);
-    throw new Error('The saved device-link session is damaged. Cancel it and start again.');
-  }
-}
-
 export async function approveNewDeviceLink(userId: string, qrCode: string): Promise<void> {
   const primaryDeviceId = Number(await appStorage.get(`kiyam.signal.deviceId:${userId}`) ?? '1');
   if (primaryDeviceId !== 1) {
