@@ -43,7 +43,7 @@ export function DeviceLinkScreen({ navigation, route }: any) {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    storage.get(`kiyam.signal.deviceId:${String(user.id)}`).then((value) => {
+    storage.get(`kiyam.signal.deviceId.${String(user.id)}`).then((value) => {
       if (active) setCurrentDeviceId(Number(value ?? '0'));
     });
     return () => {
