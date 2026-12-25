@@ -29,6 +29,12 @@ let initialization: Promise<SignalClient> | null = null;
 let initializationUserId: string | null = null;
 export const PENDING_DEVICE_LINK_KEY = 'kiyam:pending-device-link:v1';
 const messageListeners = new Set<(message: DecryptedSignalMessage) => void>();
+const deviceRevokedListeners = new Set<() => void>();
+
+export function onSignalDeviceRevoked(listener: () => void): () => void {
+  deviceRevokedListeners.add(listener);
+  return () => deviceRevokedListeners.delete(listener);
+}
 const recentMessages = new Map<string, DecryptedSignalMessage>();
 
 async function publishMessage(message: DecryptedSignalMessage): Promise<void> {
@@ -107,7 +113,9 @@ export async function getSignalClient(userId: string, options?: { allowPendingDe
         identity: { userId, deviceId },
         adapters: {
           storage,
-          relay: new KiyamSignalRelay(),
+          relay: new KiyamSignalRelay(() => {
+            for (const listener of deviceRevokedListeners) listener();
+          }),
         },
       });
 
