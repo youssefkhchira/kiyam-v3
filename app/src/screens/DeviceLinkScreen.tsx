@@ -163,14 +163,14 @@ export function DeviceLinkScreen({ navigation, route }: any) {
     if (navigation.canGoBack()) navigation.goBack();
   };
 
-  let scannedSummary: { deviceId?: number; registrationId?: number; userId?: string } | null = null;
+  let scannedSummary: { registrationId?: number; userId?: string; deviceType?: string } | null = null;
   if (scannedQr) {
     try {
       const parsed = JSON.parse(scannedQr);
       scannedSummary = {
-        deviceId: parsed.deviceId,
         registrationId: parsed.registrationId,
         userId: parsed.userId,
+        deviceType: parsed.kiyamDeviceType,
       };
     } catch {
       scannedSummary = null;
@@ -192,8 +192,12 @@ export function DeviceLinkScreen({ navigation, route }: any) {
 
       {mode === 'idle' ? (
         <View style={{ width: '100%', maxWidth: 480, gap: 12 }}>
-          <Btn title="Link this device to an existing account" onPress={startNew} />
-          <Btn variant="outline" title="Scan a new device's QR code" onPress={startScan} />
+          {currentDeviceId === 0
+            ? <Btn title="Link this device to an existing account" onPress={startNew} />
+            : null}
+          {currentDeviceId !== null && currentDeviceId > 0
+            ? <Btn variant="outline" title="Scan another device's QR code" onPress={startScan} />
+            : null}
         </View>
       ) : null}
 
@@ -249,7 +253,7 @@ export function DeviceLinkScreen({ navigation, route }: any) {
                 This will share the account's long-term encryption identity with the device shown below.
               </Txt>
               <Txt>Account matches: {scannedSummary?.userId === String(user?.id) ? 'Yes' : 'No'}</Txt>
-              <Txt>Requested device slot: {scannedSummary?.deviceId ?? 'Unknown'}</Txt>
+              <Txt>Device type: {scannedSummary?.deviceType ?? 'Unknown'}</Txt>
               <Txt muted size={12}>The QR code is temporary and can be used once.</Txt>
               <Btn title="Approve and link device" onPress={approve} loading={busy} />
               <Btn variant="outline" title="Scan again" onPress={() => setScannedQr(null)} />
