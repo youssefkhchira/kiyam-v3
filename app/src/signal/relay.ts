@@ -195,7 +195,7 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
         if (status === 403 || status === 404) {
           stopped = true;
           if (timer) clearInterval(timer);
-          this.setState('disconnected');
+          this.setState('stopped');
           this.onDeviceRevoked?.();
           return;
         }
