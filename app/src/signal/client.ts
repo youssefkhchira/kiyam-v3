@@ -88,10 +88,12 @@ export async function getSignalStorage(userId: string): Promise<SignalStore> {
 export async function getSignalClient(userId: string, options?: { allowPendingDeviceLink?: boolean }): Promise<SignalClient> {
   if (!userId) throw new Error('A signed-in Kiyam account is required.');
   if (activeClient && activeUserId === userId) return activeClient;
-  if (initialization) return initialization;
+  if (initialization && initializationUserId === userId) return initialization;
+  if (initialization) await initialization.catch(() => undefined);
+  if (activeClient && activeUserId !== userId) await stopSignalClient();
+  initializationUserId = userId;
 
   initialization = (async () => {
-    if (activeClient) await stopSignalClient();
     const storage = await getSignalStorage(userId);
     if (!options?.allowPendingDeviceLink && await storage.getMetadata(PENDING_DEVICE_LINK_KEY)) {
       throw new Error('This device has an unfinished QR link. Open Settings → Link a device to continue or cancel it.');
