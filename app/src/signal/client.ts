@@ -3,6 +3,7 @@ import { createSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
 import { expoStore } from '@open-e2ee/signal-protocol-sdk/local/store/expo';
 import { webSqliteStore } from '@open-e2ee/signal-protocol-sdk/local/store/web-sqlite';
 import { KiyamSignalRelay } from './relay';
+import { storage as appStorage } from '../storage';
 
 export type DecryptedSignalMessage = {
   messageId: string;
@@ -19,7 +20,9 @@ type SignalClient = Awaited<ReturnType<typeof createSignalProtocolClient>>;
 
 let activeUserId: string | null = null;
 let activeClient: SignalClient | null = null;
-let activeStorage: { close: () => Promise<void> } | null = null;
+type SignalStore = Awaited<ReturnType<typeof expoStore>>;
+let activeStorage: SignalStore | null = null;
+let activeStorageUserId: string | null = null;
 let initialization: Promise<SignalClient> | null = null;
 const messageListeners = new Set<(message: DecryptedSignalMessage) => void>();
 const recentMessages = new Map<string, DecryptedSignalMessage>();
@@ -50,6 +53,16 @@ export function recordOutgoingSignalMessage(
   });
 }
 
+export async function getSignalStorage(userId: string): Promise<SignalStore> {
+  if (activeStorage && activeStorageUserId === userId) return activeStorage;
+  if (activeStorage) await activeStorage.close();
+  activeStorage = Platform.OS === 'web'
+    ? await webSqliteStore({ name: `kiyam-${userId}-signal.db` })
+    : await expoStore({ databaseName: `kiyam-${userId}-signal.db` });
+  activeStorageUserId = userId;
+  return activeStorage;
+}
+
 /**
  * Opens the SDK-owned encrypted protocol database and initializes the
  * account's device identity against the authenticated Kiyam relay.
@@ -64,13 +77,13 @@ export async function getSignalClient(userId: string): Promise<SignalClient> {
 
   initialization = (async () => {
     if (activeClient) await stopSignalClient();
-    const storage = Platform.OS === 'web'
-      ? await webSqliteStore()
-      : await expoStore();
+    const storage = await getSignalStorage(userId);
+    const savedDeviceId = Number(await appStorage.get('kiyam.signal.deviceId') ?? '1');
+    const deviceId = Number.isSafeInteger(savedDeviceId) && savedDeviceId >= 1 ? savedDeviceId : 1;
 
     try {
       const client = await createSignalProtocolClient({
-        identity: { userId, deviceId: 1 },
+        identity: { userId, deviceId },
         adapters: {
           storage,
           relay: new KiyamSignalRelay(),
@@ -98,6 +111,8 @@ export async function getSignalClient(userId: string): Promise<SignalClient> {
       return client;
     } catch (error) {
       await storage.close();
+      activeStorage = null;
+      activeStorageUserId = null;
       throw error;
     }
   })();
@@ -118,11 +133,11 @@ export function onSignalMessage(
 
 export async function stopSignalClient(): Promise<void> {
   const client = activeClient;
-  const storage = activeStorage;
+  const localStore = activeStorage;
   activeClient = null;
   activeStorage = null;
+  activeStorageUserId = null;
   activeUserId = null;
-  if (!client) return;
-  await client.stop();
-  await storage?.close();
+  if (client) await client.stop();
+  await localStore?.close();
 }
