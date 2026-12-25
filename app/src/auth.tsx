@@ -22,6 +22,7 @@ import { clearSignalHistory } from './signal/chat-history';
 
 type DeviceSummary = {
   deviceId: number;
+  registrationId: number;
   registered: boolean;
   enabled: boolean;
 };
@@ -63,26 +64,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const devices = await request<DeviceSummary[]>(`/api/signal/devices/${account.id}`);
+      const localIdentity = await localStore.getIdentityKey('aci');
       const savedDeviceId = await storage.get(`kiyam.signal.deviceId:${userId}`);
+      const savedDevice = savedDeviceId
+        ? devices.find((device) =>
+            device.deviceId === Number(savedDeviceId) && device.enabled && device.registered
+          )
+        : undefined;
+      const matchingRegistration = localIdentity
+        ? devices.find((device) =>
+            device.registrationId === localIdentity.registrationId && device.enabled && device.registered
+          )
+        : undefined;
+      const registeredDevice = savedDevice ?? matchingRegistration;
 
-      if (savedDeviceId) {
-        const deviceId = Number(savedDeviceId);
-        const registered = devices.some((device) =>
-          device.deviceId === deviceId && device.enabled && device.registered
-        );
-        if (!registered) {
-          await clearSignalLocalData(userId);
-          await clearSignalHistory(userId);
-          setDeviceLinkRequired(true);
-          return;
-        }
+      if (registeredDevice && localIdentity) {
+        await storage.set(`kiyam.signal.deviceId:${userId}`, String(registeredDevice.deviceId));
         await getSignalClient(userId);
         setDeviceLinkRequired(false);
         return;
       }
 
       // The first device on a new account becomes the primary device.
-      // A later device must be linked by scanning a QR from an existing one.
+      // Existing accounts require a QR transfer from an already linked device.
       if (devices.length === 0) {
         await storage.set(`kiyam.signal.deviceId:${userId}`, '1');
         await getSignalClient(userId);
