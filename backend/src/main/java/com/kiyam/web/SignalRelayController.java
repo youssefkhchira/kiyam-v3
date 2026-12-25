@@ -265,8 +265,9 @@ public class SignalRelayController {
     String ciphertext,Long serverTimestamp) {}
   @PostMapping("/envelopes")
   @Transactional
-  public Map<String,Object> send(Authentication a,@Valid @RequestBody SendEnvelopeReq r) {
-    Long uid=me(a); own(uid,r.senderDeviceId()); SignalDevice target=own(r.targetUserId(),r.targetDeviceId());
+  public Map<String,Object> send(Authentication a,@RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String deviceToken,@Valid @RequestBody SendEnvelopeReq r) {
+    Long uid=me(a); requireDevice(uid,r.senderDeviceId(),headerDeviceId,deviceToken); SignalDevice target=own(r.targetUserId(),r.targetDeviceId());
     if(!target.registered) throw new ResponseStatusException(HttpStatus.CONFLICT,"Recipient device is not registered");
     if(!Set.of("ciphertext","prekey_bundle","sender_key","unidentified_sender","retry_request").contains(r.messageType())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid envelope type");
     if(!Set.of("user-visible","background-sync","ephemeral").contains(r.deliveryClass())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid delivery class");
@@ -290,8 +291,11 @@ public class SignalRelayController {
 
   @GetMapping("/envelopes")
   @Transactional
-  public List<EnvelopeDto> poll(Authentication a,@RequestParam Integer deviceId) {
+  public List<EnvelopeDto> poll(Authentication a,@RequestParam Integer deviceId,
+      @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String deviceToken) {
     Long uid=me(a);
+    requireDevice(uid,deviceId,headerDeviceId,deviceToken);
     SignalDevice device=own(uid,deviceId);
     device.lastSeenAt=Instant.now();
     devices.save(device);
@@ -304,8 +308,11 @@ public class SignalRelayController {
 
   @PostMapping("/envelopes/{id}/ack")
   @Transactional
-  public void ack(Authentication a,@PathVariable UUID id,@RequestParam Integer deviceId) {
-    Long uid=me(a); SignalEnvelope e=envelopes.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+  public void ack(Authentication a,@PathVariable UUID id,@RequestParam Integer deviceId,
+      @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String deviceToken) {
+    Long uid=me(a);requireDevice(uid,deviceId,headerDeviceId,deviceToken);
+    SignalEnvelope e=envelopes.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
     if(!e.targetUserId.equals(uid)||!e.targetDeviceId.equals(deviceId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     e.delivered=true; envelopes.save(e);
   }
