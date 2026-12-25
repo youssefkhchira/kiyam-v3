@@ -206,6 +206,7 @@ export async function approveNewDeviceLink(userId: string, qrCode: string): Prom
       {
         method: 'POST',
         body: {
+          receiverPublicKey: verified.publicKey,
           senderPublicKey: prepared.keyPair.publicKey,
           ciphertext: encrypted.ciphertext,
           iv: encrypted.iv,
