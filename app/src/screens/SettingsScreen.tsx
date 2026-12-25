@@ -30,12 +30,7 @@ async function reloadApp() {
 }
 
 export function SettingsScreen({ navigation }: any) {
-  const {
-    logout,
-    user,
-    encryptionStatus,
-    encryptionError,
-  } = useAuth();
+  const { logout, user } = useAuth();
 
   const {
     t,
@@ -120,19 +115,6 @@ export function SettingsScreen({ navigation }: any) {
     }
   };
 
-  const encryptionLabel =
-    encryptionStatus === 'ready'
-      ? 'Active'
-      : encryptionStatus === 'recovery-required'
-        ? 'Recovery required'
-        : encryptionStatus === 'error'
-          ? 'Needs attention'
-          : 'Setup required';
-
-  const encryptionColor =
-    encryptionStatus === 'ready'
-      ? c.brand
-      : c.danger;
 
   return (
     <ScrollView
@@ -181,60 +163,6 @@ export function SettingsScreen({ navigation }: any) {
         )}
       </Section>
 
-      <View style={{ gap: 12 }}>
-        <Txt weight="bold" size={17}>
-          End-to-end encryption
-        </Txt>
-
-        <View
-          style={{
-            padding: 14,
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: c.line,
-            backgroundColor: c.surface,
-            gap: 8,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}
-          >
-            <Txt weight="semi">
-              Encryption status
-            </Txt>
-
-            <Txt
-              weight="semi"
-              style={{ color: encryptionColor }}
-            >
-              {encryptionLabel}
-            </Txt>
-          </View>
-
-          <Txt size={13} muted>
-            Your private encryption key stays on your device.
-            Your recovery code is needed to restore your encrypted
-            messages on another device.
-          </Txt>
-
-          {encryptionError ? (
-            <Txt size={13} style={{ color: c.danger }}>
-              {encryptionError}
-            </Txt>
-          ) : null}
-
-          <Btn
-            variant="outline"
-            title="Encryption and recovery"
-            onPress={() => navigation.navigate('Encryption')}
-          />
-        </View>
-      </View>
 
       <View style={{ gap: 12 }}>
         <Txt weight="bold" size={17}>
