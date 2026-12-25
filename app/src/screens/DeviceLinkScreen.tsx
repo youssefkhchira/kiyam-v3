@@ -1,0 +1,237 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import QRCode from 'react-native-qrcode-svg';
+
+import { Btn, Txt } from '../components/ui';
+import { useAuth } from '../auth';
+import { useTheme } from '../prefs';
+import {
+  approveNewDeviceLink,
+  cancelNewDeviceLink,
+  finishNewDeviceLink,
+  NewDeviceLinkSession,
+  startNewDeviceLink,
+} from '../signal/device-link';
+
+type Mode = 'idle' | 'new-device' | 'scan';
+
+export function DeviceLinkScreen({ navigation }: any) {
+  const { user } = useAuth();
+  const c = useTheme();
+  const [mode, setMode] = useState<Mode>('idle');
+  const [session, setSession] = useState<NewDeviceLinkSession | null>(null);
+  const [scannedQr, setScannedQr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [linked, setLinked] = useState(false);
+  const [error, setError] = useState('');
+  const [permission, requestPermission] = useCameraPermissions();
+
+  useEffect(() => {
+    if (mode !== 'new-device' || session || !user) return;
+    let active = true;
+    setBusy(true);
+    setError('');
+    startNewDeviceLink(String(user.id))
+      .then((value) => {
+        if (active) setSession(value);
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Could not create a device-link request.');
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, session, user?.id]);
+
+  useEffect(() => {
+    if (mode !== 'new-device' || !session || linked) return;
+    let active = true;
+    let polling = false;
+    const poll = async () => {
+      if (!active || polling) return;
+      polling = true;
+      try {
+        const complete = await finishNewDeviceLink(session);
+        if (active && complete) setLinked(true);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : 'The device link could not be completed.');
+      } finally {
+        polling = false;
+      }
+    };
+    const timer = setInterval(() => void poll(), 1600);
+    void poll();
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [mode, session, linked]);
+
+  const startNew = () => {
+    setSession(null);
+    setLinked(false);
+    setScannedQr(null);
+    setError('');
+    setMode('new-device');
+  };
+
+  const startScan = async () => {
+    setError('');
+    setScannedQr(null);
+    if (!permission?.granted) {
+      const result = await requestPermission();
+      if (!result.granted) {
+        setError('Camera permission is required to scan the QR code.');
+        return;
+      }
+    }
+    setMode('scan');
+  };
+
+  const approve = async () => {
+    if (!scannedQr || !user || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await approveNewDeviceLink(String(user.id), scannedQr);
+      setLinked(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not approve this device.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    if (session) await cancelNewDeviceLink(session);
+    setSession(null);
+    setMode('idle');
+    setLinked(false);
+    setError('');
+  };
+
+  const finish = () => {
+    setMode('idle');
+    setSession(null);
+    setScannedQr(null);
+    setLinked(false);
+    navigation.goBack();
+  };
+
+  let scannedSummary: { deviceId?: number; registrationId?: number; userId?: string } | null = null;
+  if (scannedQr) {
+    try {
+      const parsed = JSON.parse(scannedQr);
+      scannedSummary = {
+        deviceId: parsed.deviceId,
+        registrationId: parsed.registrationId,
+        userId: parsed.userId,
+      };
+    } catch {
+      scannedSummary = null;
+    }
+  }
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentContainerStyle={{ padding: 20, gap: 18, alignItems: 'center' }}
+    >
+      <View style={{ width: '100%', maxWidth: 480, gap: 8 }}>
+        <Txt size={23} weight="bold">Link a device</Txt>
+        <Txt muted>
+          Connect another phone or computer to this account by scanning a one-time QR code.
+          Your account identity is transferred directly between devices; no recovery code is needed.
+        </Txt>
+      </View>
+
+      {mode === 'idle' ? (
+        <View style={{ width: '100%', maxWidth: 480, gap: 12 }}>
+          <Btn title="Link this device to an existing account" onPress={startNew} />
+          <Btn variant="outline" title="Scan a new device's QR code" onPress={startScan} />
+        </View>
+      ) : null}
+
+      {mode === 'new-device' ? (
+        <View style={{ width: '100%', maxWidth: 480, alignItems: 'center', gap: 14 }}>
+          {busy && !session ? <ActivityIndicator color={c.brand} /> : null}
+          {session && !linked ? (
+            <>
+              <View style={{ backgroundColor: '#FFFFFF', padding: 16, borderRadius: 18 }}>
+                <QRCode value={session.qrCode} size={248} />
+              </View>
+              <Txt weight="semi" textAlign="center">Scan this code with your already connected device</Txt>
+              <Txt muted textAlign="center" size={13}>
+                Keep both devices open and nearby. This code expires in five minutes.
+              </Txt>
+              <Txt muted size={12}>Device {session.deviceId}</Txt>
+              <ActivityIndicator color={c.brand} />
+              <Txt muted>Waiting for approval…</Txt>
+            </>
+          ) : null}
+          {linked ? (
+            <>
+              <Txt weight="bold" size={20} style={{ color: c.brand }}>Device linked successfully</Txt>
+              <Txt muted textAlign="center">Signal Protocol keys have been initialized on this device.</Txt>
+              <Btn title="Done" onPress={finish} />
+            </>
+          ) : null}
+          {!linked ? <Btn variant="outline" title="Cancel" onPress={cancel} /> : null}
+        </View>
+      ) : null}
+
+      {mode === 'scan' ? (
+        <View style={{ width: '100%', maxWidth: 480, gap: 14 }}>
+          {!permission?.granted && !scannedQr ? (
+            <Btn title="Allow camera access" onPress={startScan} />
+          ) : null}
+          {permission?.granted && !scannedQr ? (
+            <View style={{ overflow: 'hidden', borderRadius: 18, height: 320 }}>
+              <CameraView
+                style={{ flex: 1 }}
+                facing="back"
+                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                onBarcodeScanned={({ data }) => {
+                  if (!scannedQr && !busy) setScannedQr(data);
+                }}
+              />
+            </View>
+          ) : null}
+          {scannedQr && !linked ? (
+            <View style={{ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 }}>
+              <Txt weight="bold" size={18}>Confirm device link</Txt>
+              <Txt muted>
+                This will share the account's long-term encryption identity with the device shown below.
+              </Txt>
+              <Txt>Account matches: {scannedSummary?.userId === String(user?.id) ? 'Yes' : 'No'}</Txt>
+              <Txt>Requested device slot: {scannedSummary?.deviceId ?? 'Unknown'}</Txt>
+              <Txt muted size={12}>The QR code is temporary and can be used once.</Txt>
+              <Btn title="Approve and link device" onPress={approve} loading={busy} />
+              <Btn variant="outline" title="Scan again" onPress={() => setScannedQr(null)} />
+            </View>
+          ) : null}
+          {linked ? (
+            <>
+              <Txt weight="bold" size={20} style={{ color: c.brand }}>Device approved</Txt>
+              <Txt muted textAlign="center">The new device can now finish its secure setup.</Txt>
+              <Btn title="Done" onPress={finish} />
+            </>
+          ) : null}
+          <Btn variant="outline" title="Cancel" onPress={cancel} />
+        </View>
+      ) : null}
+
+      {error ? <Txt style={{ color: c.danger }} size={13}>{error}</Txt> : null}
+    </ScrollView>
+  );
+}
