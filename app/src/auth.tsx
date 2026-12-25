@@ -8,7 +8,7 @@ import React, {
 } from 'react';
 
 import { api } from './api';
-import { request, setOnUnauthorized, setToken } from './api/client';
+import { request, setOnUnauthorized, setSignalDeviceAuth, setToken } from './api/client';
 import { User } from './api/types';
 import { storage } from './storage';
 import {
@@ -19,6 +19,7 @@ import {
   stopSignalClient,
 } from './signal/client';
 import { clearSignalHistory } from './signal/chat-history';
+import { createDeviceAuthToken } from './signal/device-auth';
 
 type DeviceSummary = {
   deviceId: number;
@@ -58,7 +59,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSignalSetupError(null);
     try {
       const localStore = await getSignalStorage(userId);
-      if (await localStore.getMetadata(PENDING_DEVICE_LINK_KEY)) {
+      const pendingLink = await localStore.getMetadata(PENDING_DEVICE_LINK_KEY);
+      if (pendingLink) {
+        try {
+          const pending = JSON.parse(pendingLink) as { deviceAuthToken?: string };
+          if (pending.deviceAuthToken) setSignalDeviceAuth(null, pending.deviceAuthToken);
+        } catch {}
         setDeviceLinkRequired(true);
         return;
       }
@@ -66,6 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const devices = await request<DeviceSummary[]>(`/api/signal/devices/${account.id}`);
       const localIdentity = await localStore.getIdentityKey('aci');
       const savedDeviceId = await storage.get(`kiyam.signal.deviceId:${userId}`);
+      const deviceAuthToken = await storage.get(`kiyam.signal.deviceAuthToken:${userId}`);
       const savedDevice = savedDeviceId
         ? devices.find((device) =>
             device.deviceId === Number(savedDeviceId) && device.enabled && device.registered
@@ -78,8 +85,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         : undefined;
       const registeredDevice = savedDevice ?? matchingRegistration;
 
-      if (registeredDevice && localIdentity) {
+      if (registeredDevice && localIdentity && deviceAuthToken) {
         await storage.set(`kiyam.signal.deviceId:${userId}`, String(registeredDevice.deviceId));
+        setSignalDeviceAuth(registeredDevice.deviceId, deviceAuthToken);
         await getSignalClient(userId);
         setDeviceLinkRequired(false);
         return;
@@ -88,7 +96,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // The first device on a new account becomes the primary device.
       // Existing accounts require a QR transfer from an already linked device.
       if (devices.length === 0) {
+        const primaryToken = deviceAuthToken ?? createDeviceAuthToken();
         await storage.set(`kiyam.signal.deviceId:${userId}`, '1');
+        await storage.set(`kiyam.signal.deviceAuthToken:${userId}`, primaryToken);
+        setSignalDeviceAuth(1, primaryToken);
         await getSignalClient(userId);
         setDeviceLinkRequired(false);
       } else {
@@ -108,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.warn('[Signal] Could not close the local client cleanly:', error);
     });
     setToken(null);
+    setSignalDeviceAuth(null, null);
     await storage.remove('kiyam.token');
     setUser(null);
     setDeviceLinkRequired(false);
