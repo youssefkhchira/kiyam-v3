@@ -28,6 +28,7 @@ import { ChatsScreen } from '../screens/ChatsScreen';
 import { ChatScreen } from '../screens/ChatScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
+import { DeviceLinkScreen } from '../screens/DeviceLinkScreen';
 
 const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
@@ -222,6 +223,7 @@ export function RootNavigation() {
           <Stack.Screen name="Chat" component={ChatScreen} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications') }} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings') }} />
+          <Stack.Screen name="DeviceLink" component={DeviceLinkScreen} options={{ title: 'Link a device' }} />
         </Stack.Navigator>
       )}
     </NavigationContainer>
