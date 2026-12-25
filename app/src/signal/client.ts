@@ -5,6 +5,7 @@ import { webSqliteStore } from '@open-e2ee/signal-protocol-sdk/local/store/web-s
 import { KiyamSignalRelay } from './relay';
 import { storage as appStorage } from '../storage';
 import { saveSignalMessage } from './chat-history';
+import { setSignalDeviceAuth } from '../api/client';
 
 export type DecryptedSignalMessage = {
   messageId: string;
@@ -171,6 +172,9 @@ export async function clearSignalLocalData(userId: string): Promise<void> {
   recentMessages.clear();
   await appStorage.remove(`kiyam.signal.deviceId:${userId}`);
   await appStorage.remove(`kiyam.signal.registrationId:${userId}`);
+  await appStorage.remove(`kiyam.signal.deviceAuthToken:${userId}`);
+  await appStorage.remove(`kiyam.signal.pendingDeviceAuthToken:${userId}`);
+  setSignalDeviceAuth(null, null);
 }
 
 export async function stopSignalClient(): Promise<void> {
