@@ -14,6 +14,7 @@ import {
   approveNewDeviceLink,
   cancelNewDeviceLink,
   finishNewDeviceLink,
+  getPendingNewDeviceLink,
   NewDeviceLinkSession,
   startNewDeviceLink,
 } from '../signal/device-link';
@@ -30,6 +31,24 @@ export function DeviceLinkScreen({ navigation }: any) {
   const [linked, setLinked] = useState(false);
   const [error, setError] = useState('');
   const [permission, requestPermission] = useCameraPermissions();
+
+  useEffect(() => {
+    if (!user || mode !== 'idle') return;
+    let active = true;
+    getPendingNewDeviceLink(String(user.id))
+      .then((pending) => {
+        if (active && pending) {
+          setSession(pending);
+          setMode('new-device');
+        }
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Could not restore the pending device link.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, mode]);
 
   useEffect(() => {
     if (mode !== 'new-device' || session || !user) return;
