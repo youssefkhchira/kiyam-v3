@@ -38,7 +38,10 @@
     "@open-e2ee/signal-protocol-sdk": "^15.3.0",
     "react-native-get-random-values": "^2.0.0",
     "expo-sqlite": "~58.0.20",
-    "idb": "^8.0.3"
+    "idb": "^8.0.3",
+    "expo-camera": "~58.0.15",
+    "react-native-qrcode-svg": "^6.3.15",
+    "react-native-svg": "15.16.1"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
