@@ -394,7 +394,7 @@ public class SignalRelayController {
     transfer.deviceId=next;transfer.senderPublicKey=r.senderPublicKey();transfer.ciphertext=r.ciphertext();
     transfer.iv=r.iv();transfer.authTag=r.authTag();transfer.backupVersion=r.backupVersion();
     transfer.backupTimestamp=r.backupTimestamp();transfer.backupSizeBytes=r.backupSizeBytes();
-    transfer.status="APPROVED";transfers.save(transfer);
+    transfer.status="APPROVED";transfer.expiresAt=Instant.now().plusSeconds(600);transfers.save(transfer);
     return new DeviceTransferDto(transfer.id.toString(),transfer.status,transfer.deviceId,transfer.senderPublicKey,
       transfer.ciphertext,transfer.iv,transfer.authTag,transfer.backupVersion,transfer.backupTimestamp,
       transfer.backupSizeBytes,transfer.expiresAt.toEpochMilli());
