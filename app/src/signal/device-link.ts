@@ -115,7 +115,7 @@ function createBackupStorage(store: Awaited<ReturnType<typeof getSignalStorage>>
 export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkSession> {
   const activeDeviceId = Number(await appStorage.get(`kiyam.signal.deviceId:${userId}`) ?? '0');
   if (activeDeviceId > 0) {
-    throw new Error('This device is already linked. Use the primary device to approve another device.');
+    throw new Error('This device is already linked. Use an already linked device to approve another device.');
   }
 
   const registrationId = newRegistrationId();
