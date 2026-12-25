@@ -137,6 +137,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [initializeSignalDevice]);
 
   useEffect(() => {
+    if (!user) return;
+    const userId = String(user.id);
+    return onSignalDeviceRevoked(() => {
+      setSignalDeviceAuth(null, null);
+      setDeviceLinkRequired(true);
+      setSignalSetupError('This device was unlinked. Link it again to continue.');
+      void clearSignalLocalData(userId)
+        .catch((error) => console.error('[Signal] Could not erase revoked device keys:', error))
+        .finally(() => {
+          void clearSignalHistory(userId).catch((error) =>
+            console.error('[Signal] Could not erase revoked device history:', error)
+          );
+        });
+    });
+  }, [user?.id]);
+
+  useEffect(() => {
     let active = true;
 
     setOnUnauthorized(() => {
