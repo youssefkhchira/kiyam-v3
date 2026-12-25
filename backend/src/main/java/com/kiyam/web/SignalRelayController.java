@@ -132,6 +132,22 @@ public class SignalRelayController {
       device.authTokenHash=hashDeviceToken(deviceToken);
       device.enabled=true;
       device.linked=false;
+    } else if(!device.enabled && r.deviceId()==1
+        && devices.countByUserIdAndEnabledTrue(uid)==0) {
+      // The authenticated account owner may recover the primary device when no
+      // trusted device remains. Never reactivate a revoked secondary device.
+      // Discard stale mailbox/prekeys and require this installation to publish
+      // a fresh Signal identity and fresh prekeys.
+      prekeys.deleteByUserIdAndDeviceId(uid,1);
+      envelopes.deleteMailbox(uid,1);
+      device.registrationId=1;
+      device.identityJson=null;
+      device.authTokenHash=hashDeviceToken(deviceToken);
+      device.deviceType=r.deviceType();
+      device.enabled=true;
+      device.registered=false;
+      device.linked=false;
+      device.lastSeenAt=Instant.now();
     } else {
       requireDevice(uid,r.deviceId(),headerDeviceId,deviceToken);
       if(!device.enabled)
