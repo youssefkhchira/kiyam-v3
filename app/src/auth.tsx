@@ -12,11 +12,13 @@ import { request, setOnUnauthorized, setToken } from './api/client';
 import { User } from './api/types';
 import { storage } from './storage';
 import {
+  clearSignalLocalData,
   getSignalClient,
   getSignalStorage,
   PENDING_DEVICE_LINK_KEY,
   stopSignalClient,
 } from './signal/client';
+import { clearSignalHistory } from './signal/chat-history';
 
 type DeviceSummary = {
   deviceId: number;
@@ -69,6 +71,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           device.deviceId === deviceId && device.enabled && device.registered
         );
         if (!registered) {
+          await clearSignalLocalData(userId);
+          await clearSignalHistory(userId);
           setDeviceLinkRequired(true);
           return;
         }
@@ -84,6 +88,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await getSignalClient(userId);
         setDeviceLinkRequired(false);
       } else {
+        await clearSignalLocalData(userId);
+        await clearSignalHistory(userId);
         setDeviceLinkRequired(true);
       }
     } catch (error) {
