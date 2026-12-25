@@ -58,7 +58,7 @@ export async function getSignalStorage(userId: string): Promise<SignalStore> {
   if (activeStorage) await activeStorage.close();
   activeStorage = Platform.OS === 'web'
     ? await webSqliteStore({ name: `kiyam-${userId}-signal.db` })
-    : await expoStore({ databaseName: `kiyam-${userId}-signal.db` });
+    : await expoStore({ name: `kiyam-${userId}-signal.db` });
   activeStorageUserId = userId;
   return activeStorage;
 }
