@@ -314,6 +314,10 @@ public class SignalRelayController {
     if(!hasBase64Length(r.receiverPublicKey(),32))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid transfer public key");
     String authHash=hashDeviceToken(r.deviceAuthToken());
+    if(devices.findByUserIdAndEnabledTrue(uid).stream().noneMatch(d->d.registered))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,"This account has no linked device available to approve the request");
+    if(transfers.countByUserIdAndStatusAndExpiresAtAfter(uid,"PENDING",Instant.now())>=5)
+      throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Too many pending device-link requests");
 
     List<SignalDeviceTransfer> expired=transfers.findByExpiresAtBefore(Instant.now());
     for(SignalDeviceTransfer stale:expired) {
