@@ -4,6 +4,7 @@ import { expoStore } from '@open-e2ee/signal-protocol-sdk/local/store/expo';
 import { webSqliteStore } from '@open-e2ee/signal-protocol-sdk/local/store/web-sqlite';
 import { KiyamSignalRelay } from './relay';
 import { storage as appStorage } from '../storage';
+import { saveSignalMessage } from './chat-history';
 
 export type DecryptedSignalMessage = {
   messageId: string;
@@ -30,6 +31,11 @@ const recentMessages = new Map<string, DecryptedSignalMessage>();
 
 function publishMessage(message: DecryptedSignalMessage): void {
   recentMessages.set(message.conversationId, message);
+  if (activeUserId) {
+    void saveSignalMessage(activeUserId, message).catch((error) => {
+      console.error('[Signal] Could not persist encrypted local chat history:', error);
+    });
+  }
   for (const listener of messageListeners) listener(message);
 }
 
