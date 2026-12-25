@@ -9,11 +9,8 @@ import { Avatar, Empty, ErrorState, Txt } from '../components/ui';
 import { useAuth } from '../auth';
 import { usePrefs, useTheme } from '../prefs';
 import { timeAgo } from '../util';
-import {
-  DecryptedSignalMessage,
-  getRecentSignalConversations,
-  onSignalMessage,
-} from '../signal/client';
+import { DecryptedSignalMessage, onSignalMessage } from '../signal/client';
+import { loadSignalConversations } from '../signal/chat-history';
 
 type ConversationRow = {
   user: User;
@@ -32,8 +29,9 @@ export function ChatsScreen({ navigation }: any) {
     if (!user) return;
     setErr(false);
     try {
-      const recent = getRecentSignalConversations();
-      const rows = await Promise.all(recent.map(async (message) => {
+      const recent = await loadSignalConversations(String(user.id));
+      const rows = await Promise.all(recent.map(async (conversation) => {
+        const message = conversation.lastMessage;
         const peerId = message.senderId === String(user.id)
           ? message.conversationId
           : message.senderId;
