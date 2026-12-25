@@ -148,6 +148,26 @@ export function onSignalMessage(
   return () => messageListeners.delete(listener);
 }
 
+export async function clearSignalLocalData(userId: string): Promise<void> {
+  const localStore = await getSignalStorage(userId);
+  if (activeClient) {
+    await activeClient.stop();
+    activeClient = null;
+    activeUserId = null;
+  }
+  await localStore.clearAllKeys();
+  await localStore.clearAllSessions();
+  await localStore.clearAllMessageRecords();
+  await localStore.clearSendLog();
+  await localStore.deleteMetadata(PENDING_DEVICE_LINK_KEY);
+  await localStore.close();
+  activeStorage = null;
+  activeStorageUserId = null;
+  recentMessages.clear();
+  await appStorage.remove(`kiyam.signal.deviceId:${userId}`);
+  await appStorage.remove(`kiyam.signal.registrationId:${userId}`);
+}
+
 export async function stopSignalClient(): Promise<void> {
   const client = activeClient;
   const localStore = activeStorage;
