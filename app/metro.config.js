@@ -16,7 +16,7 @@ config.server.enhanceMiddleware = (middleware, metroServer) => {
 
   return (req, res, next) => {
     const requestUrl = req.url || '';
-    const isWasmRequest = /\\.wasm(?:$|[?#])/i.test(requestUrl);
+    const isWasmRequest = /\.wasm(?:$|[?#])/i.test(requestUrl);
     const isWorkerRequest = /worker/i.test(requestUrl);
 
     // SQLite's OPFS worker requires cross-origin isolation.
