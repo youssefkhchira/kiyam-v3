@@ -58,7 +58,6 @@ public class SignalRelayController {
   @GetMapping("/devices/{userId}")
   public List<DeviceDto> listDevices(Authentication a,@PathVariable Long userId) {
     requireUser(userId);
-    if(!Objects.equals(me(a),userId) && !users.existsById(userId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     return devices.findByUserIdAndEnabledTrue(userId).stream().map(d->new DeviceDto(d.deviceId,d.registrationId,d.deviceType,d.encryptedDeviceName,d.registered,d.deviceId>1,d.enabled,d.lastSeenAt==null?null:d.lastSeenAt.toEpochMilli())).toList();
   }
 
@@ -168,9 +167,12 @@ public class SignalRelayController {
   }
 
   @GetMapping("/envelopes")
-  @Transactional(readOnly=true)
+  @Transactional
   public List<EnvelopeDto> poll(Authentication a,@RequestParam Integer deviceId) {
-    Long uid=me(a); own(uid,deviceId).lastSeenAt=Instant.now();
+    Long uid=me(a);
+    SignalDevice device=own(uid,deviceId);
+    device.lastSeenAt=Instant.now();
+    devices.save(device);
     return envelopes.findTop100ByTargetUserIdAndTargetDeviceIdAndDeliveredFalseOrderByCreatedAtAsc(uid,deviceId).stream()
       .map(e->new EnvelopeDto(e.id.toString(),e.targetUserId,e.targetDeviceId,e.senderUserId,e.senderDeviceId,e.messageType,e.deliveryClass,e.timestamp,e.clientMessageId,e.ciphertext,e.createdAt.toEpochMilli())).toList();
   }
