@@ -153,7 +153,7 @@ export function ChatScreen({
         content: value,
         timestamp: sentAt,
       }, ...previous]);
-      recordOutgoingSignalMessage(String(peer.id), String(user.id), result.messageId, value, sentAt);
+      await recordOutgoingSignalMessage(String(peer.id), String(user.id), result.messageId, value, sentAt);
     } catch (error) {
       console.error('[Signal] Message send failed:', error);
       setText(value);
