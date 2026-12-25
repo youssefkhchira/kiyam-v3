@@ -92,7 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const registeredDevice = savedDevice ?? matchingRegistration;
 
       if (registeredDevice && localIdentity && deviceAuthToken) {
-        await storage.set(`kiyam.signal.deviceId:${userId}`, String(registeredDevice.deviceId));
+        await storage.set(`kiyam.signal.deviceId.${userId}`, String(registeredDevice.deviceId));
         setSignalDeviceAuth(registeredDevice.deviceId, deviceAuthToken);
         await getSignalClient(userId);
         setDeviceLinkRequired(false);
@@ -103,8 +103,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Existing accounts require a QR transfer from an already linked device.
       if (devices.length === 0) {
         const primaryToken = deviceAuthToken ?? createDeviceAuthToken();
-        await storage.set(`kiyam.signal.deviceId:${userId}`, '1');
-        await storage.set(`kiyam.signal.deviceAuthToken:${userId}`, primaryToken);
+        await storage.set(`kiyam.signal.deviceId.${userId}`, '1');
+        await storage.set(`kiyam.signal.deviceAuthToken.${userId}`, primaryToken);
         setSignalDeviceAuth(1, primaryToken);
         // Register the primary device before SDK sync or relay polling starts.
         await new KiyamSignalRelay().registerDevice(userId, {
