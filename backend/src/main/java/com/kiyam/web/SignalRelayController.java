@@ -19,12 +19,13 @@ public class SignalRelayController {
   private final SignalDeviceRepository devices;
   private final SignalPreKeyRepository prekeys;
   private final SignalEnvelopeRepository envelopes;
+  private final SignalDeviceTransferRepository transfers;
   private final UserRepository users;
   private final ObjectMapper json;
 
   public SignalRelayController(SignalDeviceRepository devices, SignalPreKeyRepository prekeys,
-      SignalEnvelopeRepository envelopes, UserRepository users, ObjectMapper json) {
-    this.devices=devices; this.prekeys=prekeys; this.envelopes=envelopes; this.users=users; this.json=json;
+      SignalEnvelopeRepository envelopes, SignalDeviceTransferRepository transfers, UserRepository users, ObjectMapper json) {
+    this.devices=devices; this.prekeys=prekeys; this.envelopes=envelopes; this.transfers=transfers; this.users=users; this.json=json;
   }
   private Long me(Authentication a) { return Auth.me(a); }
   private SignalDevice own(Long uid,Integer did) {
@@ -250,5 +251,98 @@ public class SignalRelayController {
     Long uid=me(a); SignalEnvelope e=envelopes.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
     if(!e.targetUserId.equals(uid)||!e.targetDeviceId.equals(deviceId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     e.delivered=true; envelopes.save(e);
+  }
+
+  public record CreateDeviceTransferReq(@NotNull UUID transferId,@NotNull Integer deviceId,
+      @NotNull Integer registrationId,@NotBlank String receiverPublicKey) {}
+  public record ApproveDeviceTransferReq(@NotBlank String senderPublicKey,@NotBlank String ciphertext,
+      @NotBlank String iv,@NotBlank String authTag) {}
+  public record DeviceTransferDto(String id,String status,String senderPublicKey,String ciphertext,
+      String iv,String authTag,Long expiresAt) {}
+
+  @PostMapping("/device-transfers")
+  @Transactional
+  public DeviceTransferDto createDeviceTransfer(Authentication a,@Valid @RequestBody CreateDeviceTransferReq r) {
+    Long uid=me(a);
+    SignalDevice target=own(uid,r.deviceId());
+    if(target.registered || !target.registrationId.equals(r.registrationId()))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,"Device registration does not match this pending link");
+    if(r.receiverPublicKey().length()>128)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid transfer public key");
+    transfers.deleteByExpiresAtBefore(Instant.now());
+    if(transfers.existsById(r.transferId()))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,"Transfer ID already exists");
+    SignalDeviceTransfer transfer=new SignalDeviceTransfer();
+    transfer.id=r.transferId();transfer.userId=uid;transfer.deviceId=r.deviceId();
+    transfer.registrationId=r.registrationId();transfer.receiverPublicKey=r.receiverPublicKey();
+    transfer.createdAt=Instant.now();transfer.expiresAt=transfer.createdAt.plusSeconds(300);
+    transfers.save(transfer);
+    return new DeviceTransferDto(transfer.id.toString(),transfer.status,null,null,null,null,transfer.expiresAt.toEpochMilli());
+  }
+
+  @PostMapping("/device-transfers/{transferId}/approve")
+  @Transactional
+  public DeviceTransferDto approveDeviceTransfer(Authentication a,@PathVariable UUID transferId,
+      @RequestParam Integer deviceId,@Valid @RequestBody ApproveDeviceTransferReq r) {
+    Long uid=me(a);
+    if(deviceId!=1) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Only the primary device can approve a link");
+    SignalDevice primary=own(uid,1);
+    if(!primary.registered) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Primary device is not initialized");
+    SignalDeviceTransfer transfer=transfers.findById(transferId)
+      .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Transfer expired or not found"));
+    if(!transfer.userId.equals(uid) || !"PENDING".equals(transfer.status))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,"Transfer is not pending for this account");
+    if(transfer.expiresAt.isBefore(Instant.now()))
+      throw new ResponseStatusException(HttpStatus.GONE,"Transfer QR code expired");
+    if(r.senderPublicKey().length()>128 || r.ciphertext().length()>100000
+        || r.iv().length()>128 || r.authTag().length()>128)
+      throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Transfer payload is too large");
+    transfer.senderPublicKey=r.senderPublicKey();transfer.ciphertext=r.ciphertext();
+    transfer.iv=r.iv();transfer.authTag=r.authTag();transfer.status="APPROVED";
+    transfers.save(transfer);
+    return new DeviceTransferDto(transfer.id.toString(),transfer.status,transfer.senderPublicKey,
+      transfer.ciphertext,transfer.iv,transfer.authTag,transfer.expiresAt.toEpochMilli());
+  }
+
+  @GetMapping("/device-transfers/{transferId}")
+  @Transactional
+  public DeviceTransferDto pollDeviceTransfer(Authentication a,@PathVariable UUID transferId,@RequestParam Integer deviceId) {
+    Long uid=me(a);
+    SignalDeviceTransfer transfer=transfers.findById(transferId)
+      .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Transfer expired or not found"));
+    if(!transfer.userId.equals(uid) || !transfer.deviceId.equals(deviceId))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    if(transfer.expiresAt.isBefore(Instant.now()))
+      throw new ResponseStatusException(HttpStatus.GONE,"Transfer QR code expired");
+    return new DeviceTransferDto(transfer.id.toString(),transfer.status,transfer.senderPublicKey,
+      transfer.ciphertext,transfer.iv,transfer.authTag,transfer.expiresAt.toEpochMilli());
+  }
+
+  @PostMapping("/device-transfers/{transferId}/complete")
+  @Transactional
+  public void completeDeviceTransfer(Authentication a,@PathVariable UUID transferId,@RequestParam Integer deviceId) {
+    Long uid=me(a);
+    SignalDeviceTransfer transfer=transfers.findById(transferId)
+      .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+    if(!transfer.userId.equals(uid) || !transfer.deviceId.equals(deviceId))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    if(!"APPROVED".equals(transfer.status))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,"Transfer has not been approved");
+    transfer.status="COMPLETE";
+    transfers.save(transfer);
+  }
+
+  @DeleteMapping("/device-transfers/{transferId}")
+  @Transactional
+  public void cancelDeviceTransfer(Authentication a,@PathVariable UUID transferId,@RequestParam Integer deviceId) {
+    Long uid=me(a);
+    SignalDeviceTransfer transfer=transfers.findById(transferId)
+      .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+    if(!transfer.userId.equals(uid) || !transfer.deviceId.equals(deviceId))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    if("COMPLETE".equals(transfer.status))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,"Completed transfer cannot be cancelled");
+    devices.findByUserIdAndDeviceId(uid,deviceId).filter(d->!d.registered).ifPresent(d->{d.enabled=false;devices.save(d);});
+    transfers.delete(transfer);
   }
 }
