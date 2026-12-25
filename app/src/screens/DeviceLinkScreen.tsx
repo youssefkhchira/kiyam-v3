@@ -25,6 +25,7 @@ export function DeviceLinkScreen({ navigation }: any) {
   const { user, setDeviceLinkRequired, signalSetupError } = useAuth();
   const c = useTheme();
   const [mode, setMode] = useState<Mode>(route.params?.initialMode ?? 'idle');
+  const [pendingChecked, setPendingChecked] = useState(false);
   const [session, setSession] = useState<NewDeviceLinkSession | null>(null);
   const [scannedQr, setScannedQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,7 +34,7 @@ export function DeviceLinkScreen({ navigation }: any) {
   const [permission, requestPermission] = useCameraPermissions();
 
   useEffect(() => {
-    if (!user || mode !== 'idle') return;
+    if (!user) return;
     let active = true;
     getPendingNewDeviceLink(String(user.id))
       .then((pending) => {
@@ -44,14 +45,17 @@ export function DeviceLinkScreen({ navigation }: any) {
       })
       .catch((cause) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not restore the pending device link.');
+      })
+      .finally(() => {
+        if (active) setPendingChecked(true);
       });
     return () => {
       active = false;
     };
-  }, [user?.id, mode]);
+  }, [user?.id]);
 
   useEffect(() => {
-    if (mode !== 'new-device' || session || !user) return;
+    if (!pendingChecked || mode !== 'new-device' || session || !user) return;
     let active = true;
     setBusy(true);
     setError('');
@@ -68,7 +72,7 @@ export function DeviceLinkScreen({ navigation }: any) {
     return () => {
       active = false;
     };
-  }, [mode, session, user?.id]);
+  }, [pendingChecked, mode, session, user?.id]);
 
   useEffect(() => {
     if (mode !== 'new-device' || !session || linked) return;
