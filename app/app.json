@@ -27,7 +27,19 @@
       ],
       "expo-font",
       "expo-status-bar",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Kiyam to scan a device-link QR code."
+        }
+      ]
     ]
   }
 }

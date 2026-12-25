@@ -12,6 +12,9 @@ import {
 import { api } from '../api';
 import { Btn, Field, Txt } from '../components/ui';
 import { useAuth } from '../auth';
+import { clearSignalLocalData } from '../signal/client';
+import { clearSignalHistory } from '../signal/chat-history';
+import { storage } from '../storage';
 import { LANGS } from '../i18n';
 import { Mode, usePrefs, useTheme } from '../prefs';
 
@@ -30,12 +33,7 @@ async function reloadApp() {
 }
 
 export function SettingsScreen({ navigation }: any) {
-  const {
-    logout,
-    user,
-    encryptionStatus,
-    encryptionError,
-  } = useAuth();
+  const { logout, user, signalSetupError } = useAuth();
 
   const {
     t,
@@ -112,6 +110,15 @@ export function SettingsScreen({ navigation }: any) {
     try {
       await api.deleteMe(password);
       setConfirm(false);
+      if (user) {
+        await storage.remove(`kiyam.keys.${user.id}`).catch(() => undefined);
+        await clearSignalLocalData(String(user.id)).catch((cause) =>
+          console.warn('[Signal] Could not fully erase local protocol keys:', cause)
+        );
+        await clearSignalHistory(String(user.id)).catch((cause) =>
+          console.warn('[Signal] Could not fully erase local chat history:', cause)
+        );
+      }
       await logout();
     } catch (e: any) {
       setError(e.message || 'Could not delete your account.');
@@ -120,19 +127,6 @@ export function SettingsScreen({ navigation }: any) {
     }
   };
 
-  const encryptionLabel =
-    encryptionStatus === 'ready'
-      ? 'Active'
-      : encryptionStatus === 'recovery-required'
-        ? 'Recovery required'
-        : encryptionStatus === 'error'
-          ? 'Needs attention'
-          : 'Setup required';
-
-  const encryptionColor =
-    encryptionStatus === 'ready'
-      ? c.brand
-      : c.danger;
 
   return (
     <ScrollView
@@ -181,59 +175,11 @@ export function SettingsScreen({ navigation }: any) {
         )}
       </Section>
 
+
       <View style={{ gap: 12 }}>
-        <Txt weight="bold" size={17}>
-          End-to-end encryption
-        </Txt>
-
-        <View
-          style={{
-            padding: 14,
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: c.line,
-            backgroundColor: c.surface,
-            gap: 8,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}
-          >
-            <Txt weight="semi">
-              Encryption status
-            </Txt>
-
-            <Txt
-              weight="semi"
-              style={{ color: encryptionColor }}
-            >
-              {encryptionLabel}
-            </Txt>
-          </View>
-
-          <Txt size={13} muted>
-            Your private encryption key stays on your device.
-            Your recovery code is needed to restore your encrypted
-            messages on another device.
-          </Txt>
-
-          {encryptionError ? (
-            <Txt size={13} style={{ color: c.danger }}>
-              {encryptionError}
-            </Txt>
-          ) : null}
-
-          <Btn
-            variant="outline"
-            title="Encryption and recovery"
-            onPress={() => navigation.navigate('Encryption')}
-          />
-        </View>
+        <Txt weight="bold" size={17}>Devices</Txt>
+        <Btn variant="outline" title="Link a device" onPress={() => navigation.navigate('DeviceLink')} />
+        {signalSetupError ? <Txt size={12} style={{ color: c.danger }}>{signalSetupError}</Txt> : null}
       </View>
 
       <View style={{ gap: 12 }}>

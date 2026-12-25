@@ -4,12 +4,8 @@ import { request } from './client';
 
 import {
   Comment,
-  Conversation,
-  EncryptionBackup,
-  Message,
-  Notif,
+    Notif,
   Post,
-  SaveEncryptionBackupRequest,
   User,
 } from './types';
 
@@ -38,18 +34,6 @@ export const api = {
   follow: (id: number) => request<User>(`/api/users/${id}/follow`, { method: 'POST' }),
 
   unfollow: (id: number) => request<User>(`/api/users/${id}/follow`, { method: 'DELETE' }),
-
-  // END-TO-END ENCRYPTION AND RECOVERY
-  saveEncryptionBackup: (backup: SaveEncryptionBackupRequest) =>
-    request<EncryptionBackup>('/api/users/me/encryption-backup', { method: 'PUT', body: backup }),
-
-  getEncryptionBackup: () => request<EncryptionBackup>('/api/users/me/encryption-backup'),
-
-  replaceEncryptionBackup: (password: string, backup: SaveEncryptionBackupRequest) =>
-    request<EncryptionBackup>('/api/users/me/encryption-backup/replace', {
-      method: 'PUT',
-      body: { password, ...backup },
-    }),
 
   // POSTS
   feed: (page: number) => request<Post[]>(`/api/posts/feed?page=${page}`),
@@ -81,14 +65,6 @@ export const api = {
     request<Comment>(`/api/posts/${id}/comments`, { method: 'POST', body: { text } }),
 
   deleteComment: (id: number) => request<void>(`/api/comments/${id}`, { method: 'DELETE' }),
-
-  // MESSAGES
-  conversations: () => request<Conversation[]>('/api/messages/conversations'),
-
-  thread: (userId: number) => request<Message[]>(`/api/messages/with/${userId}`),
-
-  send: (b: { recipientId: number; bodyForRecipient: string; bodyForSender: string; nonce: string }) =>
-    request<Message>('/api/messages', { method: 'POST', body: b }),
 
   // NOTIFICATIONS
   notifications: () => request<Notif[]>('/api/notifications'),

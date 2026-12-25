@@ -4,12 +4,20 @@ import { API_URL } from '../config';
 
 let token: string | null = null;
 let onUnauthorized: () => void = () => {};
+let signalDeviceAuth: { deviceId: number | null; token: string } | null = null;
+export const setSignalDeviceAuth = (deviceId: number | null, deviceToken: string | null) => {
+  signalDeviceAuth = deviceToken ? { deviceId, token: deviceToken } : null;
+};
 export const setToken = (t: string | null) => { token = t; };
 export const setOnUnauthorized = (f: () => void) => { onUnauthorized = f; };
 
 export async function request<T>(path: string, opts: { method?: string; body?: unknown; form?: FormData } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (signalDeviceAuth) {
+    if (signalDeviceAuth.deviceId !== null) headers['X-Kiyam-Device-Id'] = String(signalDeviceAuth.deviceId);
+    headers['X-Kiyam-Device-Token'] = signalDeviceAuth.token;
+  }
   let body: any;
   if (opts.form) body = opts.form;
   else if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.body); }
