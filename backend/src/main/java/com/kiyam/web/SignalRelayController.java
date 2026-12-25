@@ -61,41 +61,8 @@ public class SignalRelayController {
     if(!users.existsById(uid)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found");
   }
 
-  public record RegisterDeviceReq(@NotNull Integer registrationId,@NotBlank String deviceType,
-      String encryptedDeviceName,@NotBlank String deviceAuthToken) {}
   public record DeviceDto(Integer deviceId,Integer registrationId,String deviceType,String encryptedDeviceName,
       boolean registered,boolean linked,boolean enabled,Long lastSeenAt) {}
-
-  @PostMapping("/devices")
-  @Transactional
-  public Integer register(Authentication a,@RequestHeader("X-Kiyam-Device-Id") Integer requesterDeviceId,
-      @RequestHeader("X-Kiyam-Device-Token") String requesterToken,@Valid @RequestBody RegisterDeviceReq r) {
-    Long uid=me(a);
-    if(requesterDeviceId!=1) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Only the primary device can register a linked device");
-    requireDevice(uid,1,requesterDeviceId,requesterToken);
-    if(r.registrationId()<1 || r.registrationId()>16380)
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
-    if(!Set.of("mobile","desktop","tablet","web").contains(r.deviceType()))
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid device type");
-    String authHash=hashDeviceToken(r.deviceAuthToken());
-    List<SignalDevice> active=devices.findByUserIdAndEnabledTrue(uid);
-    Optional<SignalDevice> existing=active.stream().filter(d->d.registrationId.equals(r.registrationId())).findFirst();
-    if(existing.isPresent()) {
-      SignalDevice d=existing.get();
-      if(!Objects.equals(d.authTokenHash,authHash))
-        throw new ResponseStatusException(HttpStatus.CONFLICT,"Registration ID is already assigned to another device");
-      d.deviceType=r.deviceType();d.encryptedDeviceName=r.encryptedDeviceName();d.lastSeenAt=Instant.now();
-      devices.save(d);return d.deviceId;
-    }
-    int next=java.util.stream.IntStream.rangeClosed(2,5)
-      .filter(i->active.stream().noneMatch(d->d.deviceId==i)).findFirst()
-      .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Maximum of five linked devices reached"));
-    SignalDevice d=devices.findByUserIdAndDeviceId(uid,next).orElseGet(SignalDevice::new);
-    d.userId=uid;d.deviceId=next;d.registrationId=r.registrationId();d.deviceType=r.deviceType();
-    d.encryptedDeviceName=r.encryptedDeviceName();d.identityJson=null;d.registered=false;
-    d.authTokenHash=authHash;d.linked=true;d.enabled=true;d.lastSeenAt=Instant.now();
-    devices.save(d);return next;
-  }
 
   @GetMapping("/devices/{userId}")
   public List<DeviceDto> listDevices(Authentication a,@PathVariable Long userId) {
