@@ -101,7 +101,7 @@ export async function getSignalClient(userId: string, options?: { allowPendingDe
     if (!options?.allowPendingDeviceLink && await storage.getMetadata(PENDING_DEVICE_LINK_KEY)) {
       throw new Error('This device has an unfinished QR link. Open Settings → Link a device to continue or cancel it.');
     }
-    const savedDeviceId = Number(await appStorage.get(`kiyam.signal.deviceId:${userId}`) ?? '1');
+    const savedDeviceId = Number(await appStorage.get(`kiyam.signal.deviceId.${userId}`) ?? '1');
     const deviceId = Number.isSafeInteger(savedDeviceId) && savedDeviceId >= 1 ? savedDeviceId : 1;
 
     try {
