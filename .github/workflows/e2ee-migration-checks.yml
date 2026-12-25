@@ -59,3 +59,5 @@ jobs:
         run: npx expo export --platform android --output-dir /tmp/kiyam-android-export
       - name: Bundle web app
         run: npx expo export --platform web --output-dir /tmp/kiyam-web-export
+      - name: Validate Android native config plugins
+        run: npx expo prebuild --platform android --no-install --clean
