@@ -27,7 +27,9 @@ export async function request<T>(path: string, opts: { method?: string; body?: u
   if (!res.ok) {
     let msg = res.statusText || `Error ${res.status}`;
     try { const j = await res.json(); msg = j.message || j.error || msg; } catch {}
-    throw new Error(msg);
+    const error = new Error(msg) as Error & { status?: number };
+    error.status = res.status;
+    throw error;
   }
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
