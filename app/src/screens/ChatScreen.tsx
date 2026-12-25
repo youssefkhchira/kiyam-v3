@@ -27,6 +27,7 @@ import {
   DecryptedSignalMessage,
   getSignalClient,
   onSignalMessage,
+  recordOutgoingSignalMessage,
 } from '../signal/client';
 
 type ChatRow = {
@@ -123,12 +124,14 @@ export function ChatScreen({
     try {
       const signal = await getSignalClient(String(user.id));
       const result = await signal.send(String(peer.id), value);
+      const sentAt = result.timestamp ?? Date.now();
       setMessages((previous) => [{
         id: result.messageId,
         senderId: String(user.id),
         content: value,
-        timestamp: result.timestamp,
+        timestamp: sentAt,
       }, ...previous]);
+      recordOutgoingSignalMessage(String(peer.id), String(user.id), result.messageId, value, sentAt);
     } catch (error) {
       console.error('[Signal] Message send failed:', error);
       setText(value);
