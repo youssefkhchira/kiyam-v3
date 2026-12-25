@@ -17,4 +17,5 @@ public interface SignalPreKeyRepository extends JpaRepository<SignalPreKey,Long>
   @Query("select p from SignalPreKey p where p.userId=:uid and p.deviceId=:did and p.keyType=:type and p.consumed=false order by p.id")
   List<SignalPreKey> lockAvailable(@Param("uid") Long uid,@Param("did") Integer did,@Param("type") String type);
   void deleteByUserIdAndDeviceId(Long userId,Integer deviceId);
+  void deleteByUserId(Long userId);
 }
