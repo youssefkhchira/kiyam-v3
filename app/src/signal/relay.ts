@@ -137,6 +137,9 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
       messageId: string;
       serverTimestamp: number;
       duplicate?: boolean;
+      expiresAt?: number;
+      deviceSetChecked?: boolean;
+      needsSync?: boolean;
     }>('/api/signal/envelopes', {
       method: 'POST',
       body: {
