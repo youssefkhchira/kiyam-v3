@@ -19,6 +19,7 @@ type SignalClient = Awaited<ReturnType<typeof createSignalProtocolClient>>;
 
 let activeUserId: string | null = null;
 let activeClient: SignalClient | null = null;
+let activeStorage: { close: () => Promise<void> } | null = null;
 let initialization: Promise<SignalClient> | null = null;
 const messageListeners = new Set<(message: DecryptedSignalMessage) => void>();
 
@@ -65,6 +66,7 @@ export async function getSignalClient(userId: string): Promise<SignalClient> {
 
       activeUserId = userId;
       activeClient = client;
+      activeStorage = storage;
       client.startRelaySubscription();
       return client;
     } catch (error) {
@@ -89,9 +91,11 @@ export function onSignalMessage(
 
 export async function stopSignalClient(): Promise<void> {
   const client = activeClient;
+  const storage = activeStorage;
   activeClient = null;
+  activeStorage = null;
   activeUserId = null;
   if (!client) return;
   await client.stop();
-  await client.storage.close();
+  await storage?.close();
 }
