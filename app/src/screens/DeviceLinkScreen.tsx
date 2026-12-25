@@ -10,6 +10,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { Btn, Txt } from '../components/ui';
 import { useAuth } from '../auth';
 import { storage } from '../storage';
+import { request } from '../api/client';
 import { useTheme } from '../prefs';
 import {
   approveNewDeviceLink,
@@ -21,6 +22,7 @@ import {
 } from '../signal/device-link';
 
 type Mode = 'idle' | 'new-device' | 'scan';
+type DeviceSummary = { deviceId: number; deviceType: string; registered: boolean; lastSeenAt: number | null };
 
 export function DeviceLinkScreen({ navigation, route }: any) {
   const { user, setDeviceLinkRequired, signalSetupError } = useAuth();
@@ -28,6 +30,7 @@ export function DeviceLinkScreen({ navigation, route }: any) {
   const [mode, setMode] = useState<Mode>(route.params?.initialMode ?? 'idle');
   const [pendingChecked, setPendingChecked] = useState(false);
   const [currentDeviceId, setCurrentDeviceId] = useState<number | null>(null);
+  const [devices, setDevices] = useState<DeviceSummary[]>([]);
   const [session, setSession] = useState<NewDeviceLinkSession | null>(null);
   const [scannedQr, setScannedQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,6 +48,21 @@ export function DeviceLinkScreen({ navigation, route }: any) {
       active = false;
     };
   }, [user?.id]);
+
+  useEffect(() => {
+    if (!user || mode !== 'idle') return;
+    let active = true;
+    request<DeviceSummary[]>(`/api/signal/devices/${user.id}`)
+      .then((rows) => {
+        if (active) setDevices(rows.filter((device) => device.enabled !== false));
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Could not load linked devices.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, mode]);
 
   useEffect(() => {
     if (!user) return;
@@ -146,6 +164,20 @@ export function DeviceLinkScreen({ navigation, route }: any) {
     }
   };
 
+  const unlinkDevice = async (deviceId: number) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request<void>(`/api/signal/devices/${deviceId}`, { method: 'DELETE' });
+      setDevices((current) => current.filter((device) => device.deviceId !== deviceId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not unlink this device.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const cancel = async () => {
     if (session) await cancelNewDeviceLink(session);
     setSession(null);
@@ -198,6 +230,21 @@ export function DeviceLinkScreen({ navigation, route }: any) {
           {currentDeviceId !== null && currentDeviceId > 0
             ? <Btn variant="outline" title="Scan another device's QR code" onPress={startScan} />
             : null}
+          {devices.length > 0 ? (
+            <View style={{ width: '100%', gap: 10, marginTop: 12 }}>
+              <Txt weight="bold" size={17}>Linked devices</Txt>
+              {devices.map((device) => (
+                <View key={device.deviceId} style={{ backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 14, padding: 12, gap: 5 }}>
+                  <Txt weight="semi">Device {device.deviceId}{device.deviceId === currentDeviceId ? ' · This device' : ''}</Txt>
+                  <Txt muted size={12}>{device.deviceType} · {device.registered ? 'Connected' : 'Setting up'}</Txt>
+                  <Txt muted size={11}>{device.lastSeenAt ? `Last active: ${new Date(device.lastSeenAt).toLocaleString()}` : 'Not active yet'}</Txt>
+                  {device.deviceId !== 1 && (currentDeviceId === 1 || currentDeviceId === device.deviceId)
+                    ? <Btn variant="outline" title={busy ? 'Please wait…' : 'Unlink device'} onPress={() => unlinkDevice(device.deviceId)} loading={busy} />
+                    : null}
+                </View>
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
 
