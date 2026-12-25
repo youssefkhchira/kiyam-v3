@@ -5,7 +5,7 @@ import {
   deriveTransferKeys,
   encryptBackup,
   decryptBackup,
-} from '@open-e2ee/signal-protocol-sdk/device/transfer';
+} from '@open-e2ee/signal-protocol-sdk/device';
 
 const oldDevice = await prepareNewDeviceTransfer({ platform: 'android', appVersion: 'ci-smoke' });
 const newDevice = await prepareNewDeviceTransfer({ platform: 'android', appVersion: 'ci-smoke' });
@@ -20,13 +20,14 @@ try {
   assert.deepEqual(Buffer.from(oldKeys.encryptionKey), Buffer.from(newKeys.encryptionKey));
   assert.deepEqual(Buffer.from(oldKeys.authenticationKey), Buffer.from(newKeys.authenticationKey));
 
+  const testKey = Buffer.alloc(32, 7).toString('base64');
   const backup = {
     version: 2,
     timestamp: Date.now(),
     deviceInfo: { platform: 'android', appVersion: 'ci-smoke' },
     identityKey: {
-      dhKey: { publicKey: 'test-dh-public', privateKey: 'test-dh-private' },
-      signingKey: { publicKey: 'test-sign-public', privateKey: 'test-sign-private' },
+      dhKey: { publicKey: testKey, privateKey: testKey },
+      signingKey: { publicKey: testKey, privateKey: testKey },
     },
   };
   const encrypted = await encryptBackup(backup, oldKeys.encryptionKey);
