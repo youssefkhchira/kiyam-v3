@@ -10,7 +10,7 @@ import java.util.UUID;
     @Index(name="idx_signal_mailbox",columnList="target_user_id,target_device_id,delivered,created_at"),
     @Index(name="idx_signal_sender_dedup",columnList="sender_user_id,client_message_id,target_device_id")
   },
-  uniqueConstraints=@UniqueConstraint(name="uq_signal_sender_client_message",columnNames={"sender_user_id","client_message_id"}))
+  uniqueConstraints=@UniqueConstraint(name="uq_signal_sender_client_message",columnNames={"sender_user_id","client_message_id","target_device_id"}))
 public class SignalEnvelope {
   @Id public UUID id=UUID.randomUUID();
   @Column(name="target_user_id",nullable=false) public Long targetUserId;
