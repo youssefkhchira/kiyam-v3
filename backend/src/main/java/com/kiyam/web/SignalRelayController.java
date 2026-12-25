@@ -94,6 +94,55 @@ public class SignalRelayController {
     devices.save(d);prekeys.deleteByUserIdAndDeviceId(uid,deviceId);envelopes.deleteMailbox(uid,deviceId);
   }
 
+  public record RegisterDeviceReq(@NotNull Integer deviceId,@NotBlank String deviceType,String encryptedDeviceName) {}
+
+  /**
+   * Register the first device before the SDK publishes its identity and prekeys.
+   * Secondary devices are provisioned only by the trusted-device transfer flow.
+   */
+  @PostMapping("/devices")
+  @Transactional
+  public Map<String,Integer> registerDevice(Authentication a,
+      @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String deviceToken,
+      @Valid @RequestBody RegisterDeviceReq r) {
+    Long uid=me(a);
+    if(r.deviceId()<1 || r.deviceId()>5
+        || !Set.of("mobile","desktop","tablet","web").contains(r.deviceType()))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid device registration");
+    if(r.encryptedDeviceName()!=null) {
+      if(r.encryptedDeviceName().length()>2048)
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Device name is too large");
+      try { Base64.getDecoder().decode(r.encryptedDeviceName()); }
+      catch(IllegalArgumentException e) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid encrypted device name");
+      }
+    }
+    if(!Objects.equals(headerDeviceId,r.deviceId()))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Device identity header does not match registration");
+    SignalDevice device=devices.findByUserIdAndDeviceId(uid,r.deviceId()).orElse(null);
+    if(device==null) {
+      if(r.deviceId()!=1 || devices.countByUserIdAndEnabledTrue(uid)>0)
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Secondary devices must be linked from a trusted device");
+      device=new SignalDevice();
+      device.userId=uid;
+      device.deviceId=1;
+      device.registrationId=1; // Replaced by publishIdentity with the SDK registration ID.
+      device.deviceType=r.deviceType();
+      device.authTokenHash=hashDeviceToken(deviceToken);
+      device.enabled=true;
+      device.linked=false;
+    } else {
+      requireDevice(uid,r.deviceId(),headerDeviceId,deviceToken);
+      if(!device.enabled)
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found");
+    }
+    if(r.encryptedDeviceName()!=null) device.encryptedDeviceName=r.encryptedDeviceName();
+    device.lastSeenAt=Instant.now();
+    devices.save(device);
+    return Map.of("deviceId",device.deviceId);
+  }
+
   public record IdentityReq(@NotNull Map<String,Object> identity,@NotNull Integer registrationId) {}
   @PutMapping("/identity")
   @Transactional
