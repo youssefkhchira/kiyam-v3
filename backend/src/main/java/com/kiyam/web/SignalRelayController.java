@@ -49,13 +49,14 @@ public class SignalRelayController {
     if(r.registrationId()<1 || r.registrationId()>16380) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
     if(!Set.of("mobile","desktop","tablet","web").contains(r.deviceType())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid device type");
     List<SignalDevice> active=devices.findByUserIdAndEnabledTrue(uid);
+    if(active.stream().noneMatch(d->d.deviceId==1 && d.registered))
+      throw new ResponseStatusException(HttpStatus.CONFLICT,"A primary device must be initialized before linking another device");
     Optional<SignalDevice> existing=active.stream().filter(d->d.registrationId.equals(r.registrationId())).findFirst();
     if(existing.isPresent()) {
       SignalDevice d=existing.get(); d.deviceType=r.deviceType(); d.encryptedDeviceName=r.encryptedDeviceName(); d.lastSeenAt=Instant.now(); devices.save(d); return d.deviceId;
     }
     if(active.size()>=5) throw new ResponseStatusException(HttpStatus.CONFLICT,"Maximum of five linked devices reached");
-    boolean primary=active.isEmpty();
-    int next=primary?1:java.util.stream.IntStream.rangeClosed(2,5).filter(i->active.stream().noneMatch(d->d.deviceId==i)).findFirst().orElseThrow();
+    int next=java.util.stream.IntStream.rangeClosed(2,5).filter(i->active.stream().noneMatch(d->d.deviceId==i)).findFirst().orElseThrow();
     SignalDevice d=new SignalDevice(); d.userId=uid; d.deviceId=next; d.registrationId=r.registrationId(); d.deviceType=r.deviceType(); d.encryptedDeviceName=r.encryptedDeviceName(); d.lastSeenAt=Instant.now(); devices.save(d);
     return next;
   }
