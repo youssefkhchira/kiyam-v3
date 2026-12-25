@@ -253,10 +253,24 @@ public class SignalRelayController {
     if(r.clientMessageId().length()>128 || r.timestamp()<0
         || r.contentKind()!=null && r.contentKind().length()>24
         || r.contentHint()!=null && r.contentHint().length()>24
-        || r.declaredDeviceIds()!=null && r.declaredDeviceIds().size()>5)
+        || r.declaredDeviceIds()!=null && (r.declaredDeviceIds().isEmpty() || r.declaredDeviceIds().size()>5
+          || new HashSet<>(r.declaredDeviceIds()).size()!=r.declaredDeviceIds().size()))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid envelope metadata");
     if(r.recipientRegistrationId()!=null && !r.recipientRegistrationId().equals(target.registrationId))
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Recipient device registration has changed");
+    String declaredDeviceSet=r.declaredDeviceIds()==null?null:r.declaredDeviceIds().stream().sorted()
+      .map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+    boolean deviceSetChecked=false;
+    if(r.declaredDeviceIds()!=null) {
+      List<Integer> actualDeviceIds=devices.findByUserIdAndEnabledTrue(r.targetUserId()).stream()
+        .filter(d->d.registered).map(d->d.deviceId).sorted().toList();
+      List<Integer> declaredDeviceIds=r.declaredDeviceIds().stream().sorted().toList();
+      if(!actualDeviceIds.equals(declaredDeviceIds))
+        throw new ResponseStatusException(HttpStatus.CONFLICT,"Recipient device set changed; refresh devices and retry");
+      deviceSetChecked=true;
+    }
+    boolean needsSync=!r.targetUserId().equals(uid) && devices.findByUserIdAndEnabledTrue(uid).stream()
+      .filter(d->d.registered).count()>1;
     if(!Set.of("ciphertext","prekey_bundle","sender_key","unidentified_sender","retry_request").contains(r.messageType())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid envelope type");
     if(!Set.of("user-visible","background-sync","ephemeral").contains(r.deliveryClass())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid delivery class");
     if(r.ciphertext().length()>1000000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Envelope too large");
@@ -265,16 +279,28 @@ public class SignalRelayController {
     if(e.senderUserId!=null) {
       boolean same=e.targetUserId.equals(r.targetUserId()) && e.targetDeviceId.equals(r.targetDeviceId())
         && e.senderDeviceId.equals(r.senderDeviceId()) && e.messageType.equals(r.messageType())
-        && e.deliveryClass.equals(r.deliveryClass()) && e.ciphertext.equals(r.ciphertext());
+        && e.deliveryClass.equals(r.deliveryClass()) && e.ciphertext.equals(r.ciphertext())
+        && Objects.equals(e.declaredDeviceIds,declaredDeviceSet)
+        && Objects.equals(e.recipientRegistrationId,r.recipientRegistrationId());
       if(!same) throw new ResponseStatusException(HttpStatus.CONFLICT,"Client message ID was already used for a different envelope");
-      return Map.of("messageId",e.id.toString(),"serverTimestamp",e.createdAt.toEpochMilli(),"duplicate",true);
+      Map<String,Object> duplicate=new LinkedHashMap<>();
+      duplicate.put("messageId",e.id.toString());duplicate.put("serverTimestamp",e.createdAt.toEpochMilli());
+      duplicate.put("duplicate",true);
+      if(deviceSetChecked) duplicate.put("deviceSetChecked",true);
+      if(needsSync) duplicate.put("needsSync",true);
+      return duplicate;
     }
     e.targetUserId=r.targetUserId();e.targetDeviceId=r.targetDeviceId();e.senderUserId=uid;e.senderDeviceId=r.senderDeviceId();
     e.messageType=r.messageType();e.deliveryClass=r.deliveryClass();e.timestamp=r.timestamp();e.clientMessageId=r.clientMessageId();
     e.contentKind=r.contentKind();e.operationEpochMilliseconds=r.operationEpochMilliseconds();
-    e.declaredDeviceIds=r.declaredDeviceIds()==null?null:r.declaredDeviceIds().stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+    e.declaredDeviceIds=declaredDeviceSet;
     e.recipientRegistrationId=r.recipientRegistrationId();e.contentHint=r.contentHint();e.ciphertext=r.ciphertext();e.createdAt=Instant.now();envelopes.save(e);
-    return Map.of("messageId",e.id.toString(),"serverTimestamp",e.createdAt.toEpochMilli(),"duplicate",false);
+    Map<String,Object> accepted=new LinkedHashMap<>();
+    accepted.put("messageId",e.id.toString());accepted.put("serverTimestamp",e.createdAt.toEpochMilli());
+    accepted.put("duplicate",false);
+    if(deviceSetChecked) accepted.put("deviceSetChecked",true);
+    if(needsSync) accepted.put("needsSync",true);
+    return accepted;
   }
 
   @GetMapping("/envelopes")
