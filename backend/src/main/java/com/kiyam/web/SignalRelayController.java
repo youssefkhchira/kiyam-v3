@@ -69,13 +69,14 @@ public class SignalRelayController {
     d.enabled=false; d.registered=false; devices.save(d); prekeys.deleteByUserIdAndDeviceId(uid,deviceId); envelopes.deleteMailbox(uid,deviceId);
   }
 
-  public record IdentityReq(@NotNull Map<String,Object> identity) {}
+  public record IdentityReq(@NotNull Map<String,Object> identity,@NotNull Integer registrationId) {}
   @PutMapping("/identity")
   @Transactional
   public void publishIdentity(Authentication a,@RequestParam Integer deviceId,@Valid @RequestBody IdentityReq r) {
     Long uid=me(a);
     SignalDevice device=own(uid,deviceId);
     try {
+      if(r.registrationId()<1 || r.registrationId()>16380) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
       String encoded=json.writeValueAsString(r.identity());
       // All devices on one account must use the exact same account identity.
       // A linked device cannot silently replace or fork the account identity.
@@ -85,6 +86,7 @@ public class SignalRelayController {
       if(mismatch) throw new ResponseStatusException(HttpStatus.CONFLICT,
         "This device identity does not match the account identity. Link the device from an already trusted device.");
       device.identityJson=encoded;
+      device.registrationId=r.registrationId();
       device.registered=true;
       device.lastSeenAt=Instant.now();
       devices.save(device);
@@ -113,7 +115,16 @@ public class SignalRelayController {
     for(PreKey k:r.keys()) {
       if(!Set.of("ecPreKey","ecSignedPreKey","kemOneTimePreKey","kemLastResortPreKey").contains(k.type())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unknown prekey type");
       if(k.publicKey().length()>12000 || k.signature()!=null && k.signature().length()>2000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Prekey too large");
-      SignalPreKey p=new SignalPreKey(); p.userId=uid;p.deviceId=deviceId;p.keyType=k.type();p.keyId=k.keyId();p.publicKey=k.publicKey();p.signature=k.signature();prekeys.save(p);
+      Optional<SignalPreKey> existing=prekeys.findByUserIdAndDeviceIdAndKeyTypeAndKeyId(uid,deviceId,k.type(),k.keyId());
+      if(existing.isPresent()) {
+        SignalPreKey current=existing.get();
+        if(!current.publicKey.equals(k.publicKey()) || !Objects.equals(current.signature,k.signature()))
+          throw new ResponseStatusException(HttpStatus.CONFLICT,"A different public key already uses this prekey ID");
+        current.consumed=false;
+        prekeys.save(current);
+      } else {
+        SignalPreKey p=new SignalPreKey(); p.userId=uid;p.deviceId=deviceId;p.keyType=k.type();p.keyId=k.keyId();p.publicKey=k.publicKey();p.signature=k.signature();prekeys.save(p);
+      }
     }
     SignalDevice d=own(uid,deviceId); d.registered=true; d.lastSeenAt=Instant.now(); devices.save(d);
   }
@@ -149,8 +160,13 @@ public class SignalRelayController {
   }
 
   public record SendEnvelopeReq(@NotNull Long targetUserId,@NotNull Integer targetDeviceId,@NotNull Integer senderDeviceId,
-    @NotBlank String messageType,@NotBlank String deliveryClass,@NotNull Long timestamp,@NotBlank String clientMessageId,@NotBlank String ciphertext) {}
-  public record EnvelopeDto(String id,Long targetUserId,Integer targetDeviceId,Long senderUserId,Integer senderDeviceId,String messageType,String deliveryClass,Long timestamp,String clientMessageId,String ciphertext,Long serverTimestamp) {}
+    @NotBlank String messageType,@NotBlank String deliveryClass,@NotNull Long timestamp,@NotBlank String clientMessageId,
+    String contentKind,Long operationEpochMilliseconds,List<Integer> declaredDeviceIds,Integer recipientRegistrationId,
+    String contentHint,@NotBlank String ciphertext) {}
+  public record EnvelopeDto(String id,Long targetUserId,Integer targetDeviceId,Long senderUserId,Integer senderDeviceId,
+    String messageType,String deliveryClass,Long timestamp,String clientMessageId,String contentKind,
+    Long operationEpochMilliseconds,List<Integer> declaredDeviceIds,Integer recipientRegistrationId,String contentHint,
+    String ciphertext,Long serverTimestamp) {}
   @PostMapping("/envelopes")
   @Transactional
   public Map<String,Object> send(Authentication a,@Valid @RequestBody SendEnvelopeReq r) {
@@ -162,7 +178,11 @@ public class SignalRelayController {
     SignalEnvelope e=envelopes.findBySenderUserIdAndClientMessageId(uid,r.clientMessageId()).orElseGet(SignalEnvelope::new);
     if(e.id==null) e.id=UUID.randomUUID();
     if(e.senderUserId!=null) return Map.of("messageId",e.id.toString(),"serverTimestamp",e.createdAt.toEpochMilli(),"duplicate",true);
-    e.targetUserId=r.targetUserId();e.targetDeviceId=r.targetDeviceId();e.senderUserId=uid;e.senderDeviceId=r.senderDeviceId();e.messageType=r.messageType();e.deliveryClass=r.deliveryClass();e.timestamp=r.timestamp();e.clientMessageId=r.clientMessageId();e.ciphertext=r.ciphertext();e.createdAt=Instant.now();envelopes.save(e);
+    e.targetUserId=r.targetUserId();e.targetDeviceId=r.targetDeviceId();e.senderUserId=uid;e.senderDeviceId=r.senderDeviceId();
+    e.messageType=r.messageType();e.deliveryClass=r.deliveryClass();e.timestamp=r.timestamp();e.clientMessageId=r.clientMessageId();
+    e.contentKind=r.contentKind();e.operationEpochMilliseconds=r.operationEpochMilliseconds();
+    e.declaredDeviceIds=r.declaredDeviceIds()==null?null:r.declaredDeviceIds().stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+    e.recipientRegistrationId=r.recipientRegistrationId();e.contentHint=r.contentHint();e.ciphertext=r.ciphertext();e.createdAt=Instant.now();envelopes.save(e);
     return Map.of("messageId",e.id.toString(),"serverTimestamp",e.createdAt.toEpochMilli(),"duplicate",false);
   }
 
@@ -174,7 +194,10 @@ public class SignalRelayController {
     device.lastSeenAt=Instant.now();
     devices.save(device);
     return envelopes.findTop100ByTargetUserIdAndTargetDeviceIdAndDeliveredFalseOrderByCreatedAtAsc(uid,deviceId).stream()
-      .map(e->new EnvelopeDto(e.id.toString(),e.targetUserId,e.targetDeviceId,e.senderUserId,e.senderDeviceId,e.messageType,e.deliveryClass,e.timestamp,e.clientMessageId,e.ciphertext,e.createdAt.toEpochMilli())).toList();
+      .map(e->new EnvelopeDto(e.id.toString(),e.targetUserId,e.targetDeviceId,e.senderUserId,e.senderDeviceId,e.messageType,e.deliveryClass,
+        e.timestamp,e.clientMessageId,e.contentKind,e.operationEpochMilliseconds,
+        e.declaredDeviceIds==null||e.declaredDeviceIds.isBlank()?null:Arrays.stream(e.declaredDeviceIds.split(",")).map(Integer::valueOf).toList(),
+        e.recipientRegistrationId,e.contentHint,e.ciphertext,e.createdAt.toEpochMilli())).toList();
   }
 
   @PostMapping("/envelopes/{id}/ack")
