@@ -33,6 +33,12 @@
         {
           "useSQLCipher": true
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Kiyam to scan a device-link QR code."
+        }
       ]
     ]
   }
