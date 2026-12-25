@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 @RestController
 @RequestMapping("/api/signal")
@@ -35,6 +37,25 @@ public class SignalRelayController {
   private boolean hasBase64Length(String value,int expectedBytes) {
     try { return Base64.getDecoder().decode(value).length==expectedBytes; }
     catch(IllegalArgumentException e) { return false; }
+  }
+  private String hashDeviceToken(String token) {
+    if(!hasBase64Length(token,32))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Invalid device credential");
+    try {
+      byte[] digest=MessageDigest.getInstance("SHA-256").digest(Base64.getDecoder().decode(token));
+      return HexFormat.of().formatHex(digest);
+    } catch(Exception e) {
+      throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Could not validate device credential");
+    }
+  }
+  private void requireDevice(Long uid,Integer deviceId,Integer headerDeviceId,String token) {
+    if(headerDeviceId==null || !deviceId.equals(headerDeviceId))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Device identity header does not match the request");
+    SignalDevice device=own(uid,deviceId);
+    String supplied=hashDeviceToken(token);
+    if(device.authTokenHash==null || !MessageDigest.isEqual(
+        device.authTokenHash.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8)))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Invalid device credential");
   }
   private void requireUser(Long uid) {
     if(!users.existsById(uid)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found");
