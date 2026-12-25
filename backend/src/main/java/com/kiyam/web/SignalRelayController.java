@@ -121,16 +121,19 @@ public class SignalRelayController {
   public record IdentityReq(@NotNull Map<String,Object> identity,@NotNull Integer registrationId) {}
   @PutMapping("/identity")
   @Transactional
-  public void publishIdentity(Authentication a,@RequestParam Integer deviceId,@Valid @RequestBody IdentityReq r) {
+  public void publishIdentity(Authentication a,@RequestParam Integer deviceId,
+      @RequestHeader("X-Kiyam-Device-Id") Integer headerDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String deviceToken,@Valid @RequestBody IdentityReq r) {
     Long uid=me(a);
     SignalDevice device=devices.findByUserIdAndDeviceId(uid,deviceId).orElse(null);
     if(device==null) {
-      if(deviceId!=1 || devices.countByUserIdAndEnabledTrue(uid)>0)
-        throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device must be linked from a trusted device");
+      if(deviceId!=1 || headerDeviceId!=1 || devices.countByUserIdAndEnabledTrue(uid)>0)
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Device must be linked from a trusted device");
       device=new SignalDevice(); device.userId=uid; device.deviceId=1; device.registrationId=r.registrationId();
-      device.deviceType="mobile"; device.lastSeenAt=Instant.now();
-    } else if(!device.enabled) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found");
+      device.deviceType="mobile"; device.lastSeenAt=Instant.now();device.authTokenHash=hashDeviceToken(deviceToken);
+    } else {
+      requireDevice(uid,deviceId,headerDeviceId,deviceToken);
+      if(!device.enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found");
     }
     try {
       if(r.registrationId()<1 || r.registrationId()>16380) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
