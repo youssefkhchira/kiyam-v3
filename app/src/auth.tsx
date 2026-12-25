@@ -60,6 +60,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSignalSetupError(null);
     try {
       const localStore = await getSignalStorage(userId);
+      // Retire the old TweetNaCl identity from local secure storage.
+      await storage.remove(`kiyam.keys.${userId}`).catch(() => undefined);
       const pendingLink = await localStore.getMetadata(PENDING_DEVICE_LINK_KEY);
       if (pendingLink) {
         try {
