@@ -72,16 +72,35 @@ public class SignalRelayController {
 
   public record IdentityReq(@NotNull Map<String,Object> identity) {}
   @PutMapping("/identity")
+  @Transactional
   public void publishIdentity(Authentication a,@RequestParam Integer deviceId,@Valid @RequestBody IdentityReq r) {
-    SignalDevice d=own(me(a),deviceId);
-    try { String encoded=json.writeValueAsString(r.identity()); if(d.identityJson!=null && !d.identityJson.equals(encoded)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Account identity is immutable; use an explicit rotation flow"); d.identityJson=encoded; d.registered=true; d.lastSeenAt=Instant.now(); devices.save(d); }
-    catch(ResponseStatusException e){throw e;} catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid identity");}
+    Long uid=me(a);
+    SignalDevice device=own(uid,deviceId);
+    try {
+      String encoded=json.writeValueAsString(r.identity());
+      // All devices on one account must use the exact same account identity.
+      // A linked device cannot silently replace or fork the account identity.
+      boolean mismatch=devices.findByUserIdAndEnabledTrue(uid).stream()
+        .filter(other->other.identityJson!=null)
+        .anyMatch(other->!other.identityJson.equals(encoded));
+      if(mismatch) throw new ResponseStatusException(HttpStatus.CONFLICT,
+        "This device identity does not match the account identity. Link the device from an already trusted device.");
+      device.identityJson=encoded;
+      device.registered=true;
+      device.lastSeenAt=Instant.now();
+      devices.save(device);
+    } catch(ResponseStatusException e) { throw e; }
+      catch(Exception e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid identity"); }
   }
+
   @GetMapping("/identity/{userId}")
   public Map<String,Object> identity(Authentication a,@PathVariable Long userId) {
     requireUser(userId);
-    return devices.findByUserIdAndEnabledTrue(userId).stream().filter(d->d.identityJson!=null).findFirst()
-      .map(d->{try{return json.readValue(d.identityJson,Map.class);}catch(Exception e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);}})
+    return devices.findByUserIdAndEnabledTrue(userId).stream()
+      .filter(d->d.identityJson!=null)
+      .findFirst()
+      .map(d->{try{return json.readValue(d.identityJson,Map.class);}
+        catch(Exception e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Stored identity is invalid");}})
       .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Identity not published"));
   }
 
