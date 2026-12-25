@@ -256,9 +256,10 @@ public class SignalRelayController {
   public record CreateDeviceTransferReq(@NotNull UUID transferId,@NotNull Integer deviceId,
       @NotNull Integer registrationId,@NotBlank String receiverPublicKey) {}
   public record ApproveDeviceTransferReq(@NotBlank String senderPublicKey,@NotBlank String ciphertext,
-      @NotBlank String iv,@NotBlank String authTag) {}
+      @NotBlank String iv,@NotBlank String authTag,@NotNull Integer backupVersion,
+      @NotNull Long backupTimestamp,@NotNull Integer backupSizeBytes) {}
   public record DeviceTransferDto(String id,String status,String senderPublicKey,String ciphertext,
-      String iv,String authTag,Long expiresAt) {}
+      String iv,String authTag,Integer backupVersion,Long backupTimestamp,Integer backupSizeBytes,Long expiresAt) {}
 
   @PostMapping("/device-transfers")
   @Transactional
@@ -277,7 +278,7 @@ public class SignalRelayController {
     transfer.registrationId=r.registrationId();transfer.receiverPublicKey=r.receiverPublicKey();
     transfer.createdAt=Instant.now();transfer.expiresAt=transfer.createdAt.plusSeconds(300);
     transfers.save(transfer);
-    return new DeviceTransferDto(transfer.id.toString(),transfer.status,null,null,null,null,transfer.expiresAt.toEpochMilli());
+    return new DeviceTransferDto(transfer.id.toString(),transfer.status,null,null,null,null,null,null,null,transfer.expiresAt.toEpochMilli());
   }
 
   @PostMapping("/device-transfers/{transferId}/approve")
@@ -298,10 +299,15 @@ public class SignalRelayController {
         || r.iv().length()>128 || r.authTag().length()>128)
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Transfer payload is too large");
     transfer.senderPublicKey=r.senderPublicKey();transfer.ciphertext=r.ciphertext();
-    transfer.iv=r.iv();transfer.authTag=r.authTag();transfer.status="APPROVED";
+    transfer.iv=r.iv();transfer.authTag=r.authTag();transfer.backupVersion=r.backupVersion();
+    transfer.backupTimestamp=r.backupTimestamp();transfer.backupSizeBytes=r.backupSizeBytes();
+    if(transfer.backupVersion!=2 || transfer.backupTimestamp<0 || transfer.backupSizeBytes<0 || transfer.backupSizeBytes>50000)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid backup metadata");
+    transfer.status="APPROVED";
     transfers.save(transfer);
     return new DeviceTransferDto(transfer.id.toString(),transfer.status,transfer.senderPublicKey,
-      transfer.ciphertext,transfer.iv,transfer.authTag,transfer.expiresAt.toEpochMilli());
+      transfer.ciphertext,transfer.iv,transfer.authTag,transfer.backupVersion,transfer.backupTimestamp,
+      transfer.backupSizeBytes,transfer.expiresAt.toEpochMilli());
   }
 
   @GetMapping("/device-transfers/{transferId}")
