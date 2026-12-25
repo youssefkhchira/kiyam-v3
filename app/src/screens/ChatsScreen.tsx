@@ -32,13 +32,13 @@ export function ChatsScreen({ navigation }: any) {
       const recent = await loadSignalConversations(String(user.id));
       const rows = await Promise.all(recent.map(async (conversation) => {
         const message = conversation.lastMessage;
-        const peerId = message.senderId === String(user.id)
-          ? message.conversationId
-          : message.senderId;
+        if (!message.conversationId.startsWith('dm:')) return null;
+        const members = message.conversationId.slice(3).split('_');
+        const peerId = members.find((id) => id !== String(user.id)) ?? message.senderId;
         const peer = await api.user(Number(peerId));
         return { user: peer, last: message };
       }));
-      setItems(rows);
+      setItems(rows.filter((row): row is ConversationRow => row !== null));
     } catch {
       setErr(true);
     }
