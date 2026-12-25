@@ -105,10 +105,17 @@ public class SignalRelayController {
 
   @DeleteMapping("/devices/{deviceId}")
   @Transactional
-  public void removeDevice(Authentication a,@PathVariable Integer deviceId) {
-    Long uid=me(a); SignalDevice d=own(uid,deviceId);
-    if(deviceId==1 && devices.countByUserIdAndEnabledTrue(uid)>1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Unlink secondary devices before removing the primary device");
-    d.enabled=false; d.registered=false; devices.save(d); prekeys.deleteByUserIdAndDeviceId(uid,deviceId); envelopes.deleteMailbox(uid,deviceId);
+  public void removeDevice(Authentication a,@PathVariable Integer deviceId,
+      @RequestHeader("X-Kiyam-Device-Id") Integer requesterDeviceId,
+      @RequestHeader("X-Kiyam-Device-Token") String requesterToken) {
+    Long uid=me(a);
+    if(deviceId==1) throw new ResponseStatusException(HttpStatus.CONFLICT,"The primary device cannot be removed");
+    if(requesterDeviceId!=1 && !requesterDeviceId.equals(deviceId))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Only the primary device or this device can unlink it");
+    requireDevice(uid,requesterDeviceId,requesterDeviceId,requesterToken);
+    SignalDevice d=own(uid,deviceId);
+    d.enabled=false;d.registered=false;d.identityJson=null;d.authTokenHash=null;
+    devices.save(d);prekeys.deleteByUserIdAndDeviceId(uid,deviceId);envelopes.deleteMailbox(uid,deviceId);
   }
 
   public record IdentityReq(@NotNull Map<String,Object> identity,@NotNull Integer registrationId) {}
