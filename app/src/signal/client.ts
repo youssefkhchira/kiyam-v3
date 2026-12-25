@@ -71,7 +71,7 @@ export async function getSignalStorage(userId: string): Promise<SignalStore> {
  * Native devices use SQLCipher + SecureStore. Browsers use the SDK's
  * SQLCipher/OPFS store with its IndexedDB key vault.
  */
-export async function getSignalClient(userId: string): Promise<SignalClient> {
+export async function getSignalClient(userId: string, options?: { allowPendingDeviceLink?: boolean }): Promise<SignalClient> {
   if (!userId) throw new Error('A signed-in Kiyam account is required.');
   if (activeClient && activeUserId === userId) return activeClient;
   if (initialization) return initialization;
@@ -79,7 +79,7 @@ export async function getSignalClient(userId: string): Promise<SignalClient> {
   initialization = (async () => {
     if (activeClient) await stopSignalClient();
     const storage = await getSignalStorage(userId);
-    if (await storage.getMetadata(PENDING_DEVICE_LINK_KEY)) {
+    if (!options?.allowPendingDeviceLink && await storage.getMetadata(PENDING_DEVICE_LINK_KEY)) {
       throw new Error('This device has an unfinished QR link. Open Settings → Link a device to continue or cancel it.');
     }
     const savedDeviceId = Number(await appStorage.get('kiyam.signal.deviceId') ?? '1');
