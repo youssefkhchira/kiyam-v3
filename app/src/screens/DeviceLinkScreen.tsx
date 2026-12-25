@@ -147,7 +147,7 @@ export function DeviceLinkScreen({ navigation, route }: any) {
     setSession(null);
     setScannedQr(null);
     setLinked(false);
-    navigation.goBack();
+    if (navigation.canGoBack()) navigation.goBack();
   };
 
   let scannedSummary: { deviceId?: number; registrationId?: number; userId?: string } | null = null;
