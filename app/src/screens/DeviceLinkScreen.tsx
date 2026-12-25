@@ -196,7 +196,7 @@ export function DeviceLinkScreen({ navigation, route }: any) {
               <Txt muted style={{ textAlign: 'center' }} size={13}>
                 Keep both devices open and nearby. This code expires in five minutes.
               </Txt>
-              <Txt muted size={12}>Device {session.deviceId}</Txt>
+              <Txt muted size={12}>{session.deviceId ? `Device ${session.deviceId}` : "Device slot will be assigned after approval"}</Txt>
               <ActivityIndicator color={c.brand} />
               <Txt muted>Waiting for approval…</Txt>
             </>
