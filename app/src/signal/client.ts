@@ -1,11 +1,9 @@
-import { Platform } from 'react-native';
 import { createSignalProtocolClient } from '@open-e2ee/signal-protocol-sdk';
-import { expoStore } from '@open-e2ee/signal-protocol-sdk/local/store/expo';
-import { webSqliteStore } from '@open-e2ee/signal-protocol-sdk/local/store/web-sqlite';
 import { KiyamSignalRelay } from './relay';
 import { storage as appStorage } from '../storage';
 import { saveSignalMessage } from './chat-history';
 import { setSignalDeviceAuth } from '../api/client';
+import { openSignalStore } from './store';
 
 export type DecryptedSignalMessage = {
   messageId: string;
@@ -22,7 +20,7 @@ type SignalClient = Awaited<ReturnType<typeof createSignalProtocolClient>>;
 
 let activeUserId: string | null = null;
 let activeClient: SignalClient | null = null;
-type SignalStore = Awaited<ReturnType<typeof expoStore>>;
+type SignalStore = Awaited<ReturnType<typeof openSignalStore>>;
 let activeStorage: SignalStore | null = null;
 let activeStorageUserId: string | null = null;
 let initialization: Promise<SignalClient> | null = null;
@@ -78,9 +76,7 @@ export async function recordOutgoingSignalMessage(
 export async function getSignalStorage(userId: string): Promise<SignalStore> {
   if (activeStorage && activeStorageUserId === userId) return activeStorage;
   if (activeStorage) await activeStorage.close();
-  activeStorage = Platform.OS === 'web'
-    ? await webSqliteStore({ name: `kiyam-${userId}-signal.db` })
-    : await expoStore({ name: `kiyam-${userId}-signal.db` });
+  activeStorage = await openSignalStore(`kiyam-${userId}-signal.db`);
   activeStorageUserId = userId;
   return activeStorage;
 }
