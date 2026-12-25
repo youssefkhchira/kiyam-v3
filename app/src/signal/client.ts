@@ -41,6 +41,11 @@ async function publishMessage(message: DecryptedSignalMessage): Promise<void> {
   for (const listener of messageListeners) listener(message);
 }
 
+export function directConversationId(userId: string, peerId: string): string {
+  const [first, second] = [userId, peerId].sort();
+  return `dm:${first}_${second}`;
+}
+
 export function getRecentSignalConversations(): DecryptedSignalMessage[] {
   return [...recentMessages.values()].sort((a, b) => b.timestamp - a.timestamp);
 }
