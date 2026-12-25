@@ -10,7 +10,7 @@ import type {
   Unsubscribe,
 } from '@open-e2ee/signal-protocol-sdk/remote/signal-relay/types';
 import { request } from '../api/client';
-import { randomUUID } from 'expo-crypto';
+import { getRandomBytes, randomUUID } from 'expo-crypto';
 
 type DeviceDto = {
   deviceId: number;
@@ -227,10 +227,12 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
   }
 
   async registerDevice(userId: string, device: DeviceRegistration): Promise<number> {
+    const random = getRandomBytes(2);
+    const registrationId = (((random[0] << 8) | random[1]) % 16380) + 1;
     const result = await request<number>('/api/signal/devices', {
       method: 'POST',
       body: {
-        registrationId: 1,
+        registrationId,
         deviceType: device.deviceType ?? 'mobile',
         encryptedDeviceName: device.encryptedDeviceName
           ? encodeBase64(new Uint8Array(device.encryptedDeviceName))
