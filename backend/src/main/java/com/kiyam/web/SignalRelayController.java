@@ -248,7 +248,7 @@ public class SignalRelayController {
     if(!Set.of("ciphertext","prekey_bundle","sender_key","unidentified_sender","retry_request").contains(r.messageType())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid envelope type");
     if(!Set.of("user-visible","background-sync","ephemeral").contains(r.deliveryClass())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid delivery class");
     if(r.ciphertext().length()>1000000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Envelope too large");
-    SignalEnvelope e=envelopes.findBySenderUserIdAndClientMessageId(uid,r.clientMessageId()).orElseGet(SignalEnvelope::new);
+    SignalEnvelope e=envelopes.findBySenderUserIdAndClientMessageIdAndTargetDeviceId(uid,r.clientMessageId(),r.targetDeviceId()).orElseGet(SignalEnvelope::new);
     if(e.id==null) e.id=UUID.randomUUID();
     if(e.senderUserId!=null) {
       boolean same=e.targetUserId.equals(r.targetUserId()) && e.targetDeviceId.equals(r.targetDeviceId())
