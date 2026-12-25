@@ -66,7 +66,7 @@ function transferDeviceInfo(): TransferDeviceInfo {
 function newRegistrationId(): number {
   const bytes = getRandomBytes(2);
   const value = (bytes[0] << 8) | bytes[1];
-  return (value % 16380) + 1;
+  return (value % 16383) + 1;
 }
 
 function createBackupStorage(store: Awaited<ReturnType<typeof getSignalStorage>>, registrationId?: number): BackupStorage {
@@ -202,7 +202,7 @@ export async function approveNewDeviceLink(userId: string, qrCode: string): Prom
     !/^[0-9a-f-]{36}$/i.test(payload.transferId) ||
     !Number.isInteger(payload.registrationId) ||
     payload.registrationId < 1 ||
-    payload.registrationId > 16380 ||
+    payload.registrationId > 16383 ||
     !['mobile','desktop','tablet','web'].includes(payload.kiyamDeviceType)
   ) {
     throw new Error('This QR code is not a valid Kiyam device-link request for this account.');
