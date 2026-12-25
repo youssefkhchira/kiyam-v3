@@ -29,6 +29,7 @@ import {
   onSignalMessage,
   recordOutgoingSignalMessage,
 } from '../signal/client';
+import { loadSignalConversation } from '../signal/chat-history';
 
 type ChatRow = {
   id: string;
@@ -78,6 +79,27 @@ export function ChatScreen({
         timestamp: message.timestamp,
       }, ...previous];
     });
+  }, [peer.id, user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    if (user) {
+      loadSignalConversation(String(user.id), String(peer.id))
+        .then((history) => {
+          if (active) {
+            setMessages(history.map((message) => ({
+              id: message.messageId,
+              senderId: message.senderId,
+              content: message.content,
+              timestamp: message.timestamp,
+            })));
+          }
+        })
+        .catch((error) => console.warn('[Signal] Could not load local conversation history:', error));
+    }
+    return () => {
+      active = false;
+    };
   }, [peer.id, user?.id]);
 
   useEffect(() => {
