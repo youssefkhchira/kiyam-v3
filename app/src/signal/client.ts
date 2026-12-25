@@ -25,6 +25,7 @@ type SignalStore = Awaited<ReturnType<typeof expoStore>>;
 let activeStorage: SignalStore | null = null;
 let activeStorageUserId: string | null = null;
 let initialization: Promise<SignalClient> | null = null;
+let initializationUserId: string | null = null;
 export const PENDING_DEVICE_LINK_KEY = 'kiyam:pending-device-link:v1';
 const messageListeners = new Set<(message: DecryptedSignalMessage) => void>();
 const recentMessages = new Map<string, DecryptedSignalMessage>();
@@ -138,6 +139,7 @@ export async function getSignalClient(userId: string, options?: { allowPendingDe
     return await initialization;
   } finally {
     initialization = null;
+    initializationUserId = null;
   }
 }
 
@@ -149,6 +151,7 @@ export function onSignalMessage(
 }
 
 export async function clearSignalLocalData(userId: string): Promise<void> {
+  if (initialization) await initialization.catch(() => undefined);
   const localStore = await getSignalStorage(userId);
   if (activeClient) {
     await activeClient.stop();
@@ -169,6 +172,7 @@ export async function clearSignalLocalData(userId: string): Promise<void> {
 }
 
 export async function stopSignalClient(): Promise<void> {
+  if (initialization) await initialization.catch(() => undefined);
   const client = activeClient;
   const localStore = activeStorage;
   activeClient = null;
