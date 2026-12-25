@@ -22,6 +22,33 @@ let activeClient: SignalClient | null = null;
 let activeStorage: { close: () => Promise<void> } | null = null;
 let initialization: Promise<SignalClient> | null = null;
 const messageListeners = new Set<(message: DecryptedSignalMessage) => void>();
+const recentMessages = new Map<string, DecryptedSignalMessage>();
+
+function publishMessage(message: DecryptedSignalMessage): void {
+  recentMessages.set(message.conversationId, message);
+  for (const listener of messageListeners) listener(message);
+}
+
+export function getRecentSignalConversations(): DecryptedSignalMessage[] {
+  return [...recentMessages.values()].sort((a, b) => b.timestamp - a.timestamp);
+}
+
+export function recordOutgoingSignalMessage(
+  conversationId: string,
+  senderId: string,
+  messageId: string,
+  content: string,
+  timestamp: number,
+): void {
+  publishMessage({
+    messageId,
+    conversationId,
+    senderId,
+    senderDeviceId: 1,
+    content,
+    timestamp,
+  });
+}
 
 /**
  * Opens the SDK-owned encrypted protocol database and initializes the
@@ -61,7 +88,7 @@ export async function getSignalClient(userId: string): Promise<SignalClient> {
           serverTimestamp: message.serverTimestamp,
           isGroup: message.isGroup,
         };
-        for (const listener of messageListeners) listener(normalized);
+        publishMessage(normalized);
       });
 
       activeUserId = userId;
