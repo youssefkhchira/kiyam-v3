@@ -32,6 +32,10 @@ public class SignalRelayController {
     return devices.findByUserIdAndDeviceId(uid,did).filter(d->d.enabled)
       .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found"));
   }
+  private boolean hasBase64Length(String value,int expectedBytes) {
+    try { return Base64.getDecoder().decode(value).length==expectedBytes; }
+    catch(IllegalArgumentException e) { return false; }
+  }
   private void requireUser(Long uid) {
     if(!users.existsById(uid)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found");
   }
@@ -255,7 +259,7 @@ public class SignalRelayController {
 
   public record CreateDeviceTransferReq(@NotNull UUID transferId,@NotNull Integer deviceId,
       @NotNull Integer registrationId,@NotBlank String receiverPublicKey) {}
-  public record ApproveDeviceTransferReq(@NotBlank String senderPublicKey,@NotBlank String ciphertext,
+  public record ApproveDeviceTransferReq(@NotBlank String receiverPublicKey,@NotBlank String senderPublicKey,@NotBlank String ciphertext,
       @NotBlank String iv,@NotBlank String authTag,@NotNull Integer backupVersion,
       @NotNull Long backupTimestamp,@NotNull Integer backupSizeBytes) {}
   public record DeviceTransferDto(String id,String status,String senderPublicKey,String ciphertext,
@@ -268,7 +272,7 @@ public class SignalRelayController {
     SignalDevice target=own(uid,r.deviceId());
     if(target.registered || !target.registrationId.equals(r.registrationId()))
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Device registration does not match this pending link");
-    if(r.receiverPublicKey().length()>128)
+    if(r.receiverPublicKey().length()>128 || !hasBase64Length(r.receiverPublicKey(),32))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid transfer public key");
     List<SignalDeviceTransfer> expired=transfers.findByExpiresAtBefore(Instant.now());
     for(SignalDeviceTransfer stale:expired) {
@@ -300,8 +304,9 @@ public class SignalRelayController {
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Transfer is not pending for this account");
     if(transfer.expiresAt.isBefore(Instant.now()))
       throw new ResponseStatusException(HttpStatus.GONE,"Transfer QR code expired");
-    if(r.senderPublicKey().length()>128 || r.ciphertext().length()>100000
-        || r.iv().length()>128 || r.authTag().length()>128)
+    if(!transfer.receiverPublicKey.equals(r.receiverPublicKey()) || !hasBase64Length(r.receiverPublicKey(),32)
+        || !hasBase64Length(r.senderPublicKey(),32) || !hasBase64Length(r.iv(),12) || !hasBase64Length(r.authTag(),16)
+        || r.ciphertext().length()>100000)
       throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Transfer payload is too large");
     transfer.senderPublicKey=r.senderPublicKey();transfer.ciphertext=r.ciphertext();
     transfer.iv=r.iv();transfer.authTag=r.authTag();transfer.backupVersion=r.backupVersion();
