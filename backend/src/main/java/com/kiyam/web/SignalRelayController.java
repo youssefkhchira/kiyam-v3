@@ -321,7 +321,8 @@ public class SignalRelayController {
     if(transfer.expiresAt.isBefore(Instant.now()))
       throw new ResponseStatusException(HttpStatus.GONE,"Transfer QR code expired");
     return new DeviceTransferDto(transfer.id.toString(),transfer.status,transfer.senderPublicKey,
-      transfer.ciphertext,transfer.iv,transfer.authTag,transfer.expiresAt.toEpochMilli());
+      transfer.ciphertext,transfer.iv,transfer.authTag,transfer.backupVersion,transfer.backupTimestamp,
+      transfer.backupSizeBytes,transfer.expiresAt.toEpochMilli());
   }
 
   @PostMapping("/device-transfers/{transferId}/complete")
