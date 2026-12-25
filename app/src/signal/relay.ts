@@ -102,6 +102,7 @@ const unsupportedGroupOperation = async (): Promise<never> => {
  * only. Private keys and decrypted message content remain inside the SDK.
  */
 export class KiyamSignalRelay implements SignalProtocolRelayServer {
+  constructor(private readonly onDeviceRevoked?: () => void) {}
   private state: SignalProtocolRelayConnectionState = {
     state: 'stopped',
     since: Date.now(),
@@ -190,6 +191,14 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
         }
         if (rows.length) options?.onBatchEnd?.();
       } catch (error) {
+        const status = (error as Error & { status?: number }).status;
+        if (status === 403 || status === 404) {
+          stopped = true;
+          if (timer) clearInterval(timer);
+          this.setState('disconnected');
+          this.onDeviceRevoked?.();
+          return;
+        }
         this.setState('reconnecting');
         console.warn('[Signal relay] Poll failed; it will retry.', error);
       } finally {
