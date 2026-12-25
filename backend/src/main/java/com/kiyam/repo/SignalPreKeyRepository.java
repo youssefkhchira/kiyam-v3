@@ -10,6 +10,7 @@ public interface SignalPreKeyRepository extends JpaRepository<SignalPreKey,Long>
   List<SignalPreKey> findByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(Long userId,Integer deviceId,String keyType);
   long countByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(Long userId,Integer deviceId,String keyType);
   Optional<SignalPreKey> findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdAsc(Long userId,Integer deviceId,String keyType);
+  Optional<SignalPreKey> findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdDesc(Long userId,Integer deviceId,String keyType);
   Optional<SignalPreKey> findByUserIdAndDeviceIdAndKeyTypeAndKeyId(Long userId,Integer deviceId,String keyType,Integer keyId);
   void deleteByUserIdAndDeviceIdAndKeyTypeAndConsumedTrue(Long userId,Integer deviceId,String keyType);
   void deleteByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(Long userId,Integer deviceId,String keyType);
