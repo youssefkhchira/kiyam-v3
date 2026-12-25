@@ -17,7 +17,7 @@ public class Mapper {
   }
 
   public UserDto userDto(User u, Long viewer) {
-    return new UserDto(u.id, u.username, u.displayName, u.bio, u.avatarUrl, u.publicKey, u.lang,
+    return new UserDto(u.id, u.username, u.displayName, u.bio, u.avatarUrl, u.lang,
         follows.countByFollowingId(u.id), follows.countByFollowerId(u.id), posts.countByAuthorId(u.id),
         viewer != null && follows.existsByFollowerIdAndFollowingId(viewer, u.id));
   }
@@ -37,8 +37,4 @@ public class Mapper {
 
   public PostDto postDto(Post p, Long viewer) { return postDtos(List.of(p), viewer).get(0); }
 
-  public MessageDto messageDto(Message m, Long viewer) {
-    String body = m.senderId.equals(viewer) ? m.bodyForSender : m.bodyForRecipient;
-    return new MessageDto(m.id, m.senderId, m.recipientId, body, m.nonce, m.createdAt);
-  }
 }
