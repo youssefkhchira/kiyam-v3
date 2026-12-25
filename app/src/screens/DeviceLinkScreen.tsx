@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Platform,
-  Pressable,
   ScrollView,
   View,
 } from 'react-native';
@@ -170,7 +168,7 @@ export function DeviceLinkScreen({ navigation }: any) {
               <View style={{ backgroundColor: '#FFFFFF', padding: 16, borderRadius: 18 }}>
                 <QRCode value={session.qrCode} size={248} />
               </View>
-              <Txt weight="semi" textAlign="center">Scan this code with your already connected device</Txt>
+              <Txt weight="semi" style={{ textAlign: "center" }}>Scan this code with your already connected device</Txt>
               <Txt muted textAlign="center" size={13}>
                 Keep both devices open and nearby. This code expires in five minutes.
               </Txt>
