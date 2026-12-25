@@ -21,7 +21,7 @@ import {
 
 type Mode = 'idle' | 'new-device' | 'scan';
 
-export function DeviceLinkScreen({ navigation }: any) {
+export function DeviceLinkScreen({ navigation, route }: any) {
   const { user, setDeviceLinkRequired, signalSetupError } = useAuth();
   const c = useTheme();
   const [mode, setMode] = useState<Mode>(route.params?.initialMode ?? 'idle');
