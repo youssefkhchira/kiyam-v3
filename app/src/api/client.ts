@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import { fetch as expoFetch } from 'expo/fetch';
 import { API_URL } from '../config';
 
 let token: string | null = null;
@@ -11,7 +13,8 @@ export async function request<T>(path: string, opts: { method?: string; body?: u
   let body: any;
   if (opts.form) body = opts.form;
   else if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.body); }
-  const res = await fetch(API_URL + path, { method: opts.method ?? 'GET', headers, body });
+  const fetcher = opts.form && Platform.OS !== 'web' ? expoFetch : fetch;
+  const res = await fetcher(API_URL + path, { method: opts.method ?? 'GET', headers, body });
   if (res.status === 401 && token && !path.startsWith('/api/auth')) onUnauthorized();
   if (!res.ok) {
     let msg = res.statusText || `Error ${res.status}`;
