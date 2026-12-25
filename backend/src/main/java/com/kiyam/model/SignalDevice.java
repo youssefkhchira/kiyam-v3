@@ -13,6 +13,8 @@ public class SignalDevice {
   @Column(name="device_type",nullable=false,length=16) public String deviceType;
   @Column(name="encrypted_device_name",columnDefinition="TEXT") public String encryptedDeviceName;
   @Column(name="identity_json",columnDefinition="TEXT") public String identityJson;
+  @Column(name="auth_token_hash",length=64) public String authTokenHash;
+  @Column(nullable=false) public boolean linked=false;
   @Column(nullable=false) public boolean enabled=true;
   @Column(nullable=false) public boolean registered=false;
   @Column(nullable=false) public Instant createdAt=Instant.now();
