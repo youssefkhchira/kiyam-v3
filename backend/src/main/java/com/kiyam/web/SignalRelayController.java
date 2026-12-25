@@ -1,6 +1,6 @@
 package com.kiyam.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.kiyam.model.*;
 import com.kiyam.repo.*;
 import jakarta.validation.Valid;
@@ -98,7 +98,7 @@ public class SignalRelayController {
     return devices.findByUserIdAndEnabledTrue(userId).stream()
       .filter(d->d.identityJson!=null)
       .findFirst()
-      .map(d->{try{return json.readValue(d.identityJson,Map.class);}
+      .map(d->{try{return (Map<String,Object>) json.readValue(d.identityJson,Map.class);}
         catch(Exception e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Stored identity is invalid");}})
       .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Identity not published"));
   }
