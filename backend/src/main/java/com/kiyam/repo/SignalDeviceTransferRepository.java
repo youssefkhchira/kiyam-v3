@@ -8,4 +8,5 @@ import java.util.UUID;
 public interface SignalDeviceTransferRepository extends JpaRepository<SignalDeviceTransfer,UUID> {
   java.util.List<SignalDeviceTransfer> findByExpiresAtBefore(Instant now);
   void deleteByExpiresAtBefore(Instant now);
+  void deleteByUserId(Long userId);
 }
