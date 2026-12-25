@@ -50,11 +50,8 @@ public class LegacyEncryptionMigration implements ApplicationRunner {
          AND column_name IN ('public_key', 'encryption_backup',
                              'encryption_backup_nonce', 'encryption_backup_version')
     """, String.class);
-    if (!legacyColumns.isEmpty()) {
-      String assignments = legacyColumns.stream()
-        .map(column -> column + " = NULL")
-        .collect(java.util.stream.Collectors.joining(", "));
-      jdbc.update("UPDATE users SET " + assignments);
+    for (String column : legacyColumns) {
+      jdbc.execute("ALTER TABLE users DROP COLUMN IF EXISTS " + column);
     }
     jdbc.update("INSERT INTO kiyam_migration_history(migration_key) VALUES (?)", MIGRATION_KEY);
   }
