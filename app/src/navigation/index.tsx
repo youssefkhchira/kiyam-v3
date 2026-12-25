@@ -17,7 +17,6 @@ import { dark, font } from '../theme';
 import { IconBtn, Wordmark } from '../components/ui';
 
 import { LoginScreen, RegisterScreen } from '../screens/AuthScreens';
-import { EncryptionScreen } from '../screens/EncryptionScreen';
 import { FeedScreen } from '../screens/FeedScreen';
 import { ExploreScreen } from '../screens/ExploreScreen';
 import { CreateScreen } from '../screens/CreateScreen';
@@ -172,17 +171,11 @@ function MainTabs({ navigation }: any) {
 }
 
 export function RootNavigation() {
-  const {
-    user,
-    loading,
-    encryptionStatus,
-  } = useAuth();
-
+  const { user, loading } = useAuth();
   const { t } = usePrefs();
   const c = useTheme();
 
   const base = c.bg === dark.bg ? DarkTheme : DefaultTheme;
-
   const navTheme = {
     ...base,
     colors: {
@@ -196,174 +189,39 @@ export function RootNavigation() {
   };
 
   const header = {
-    headerStyle: {
-      backgroundColor: c.surface,
-    },
+    headerStyle: { backgroundColor: c.surface },
     headerTintColor: c.ink,
-    headerTitleStyle: {
-      fontFamily: font.bold,
-    },
+    headerTitleStyle: { fontFamily: font.bold },
     headerShadowVisible: false,
   };
 
   if (loading) {
-    
-  return (
-    <NavigationContainer
-      theme={navTheme}
-      key={
-        !user
-          ? 'unauthenticated'
-          : encryptionStatus === 'ready'
-            ? 'authenticated'
-            : 'encryption'
-      }
-    >
-      {!user ? (
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="Login" component={LoginScreen} />
-          <Stack.Screen name="Register" component={RegisterScreen} />
-        </Stack.Navigator>
-      ) : encryptionStatus !== 'ready' ? (
-        <Stack.Navigator screenOptions={header}>
-          <Stack.Screen
-            name="Encryption"
-            component={EncryptionScreen}
-            options={{
-              title: 'Account encryption',
-              headerBackVisible: false,
-              gestureEnabled: false,
-            }}
-          />
-        </Stack.Navigator>
-      ) : (
-        <Stack.Navigator screenOptions={header}>
-          <Stack.Screen
-            name="Tabs"
-            component={MainTabs}
-            options={{ headerShown: false }}
-          />
-
-          <Stack.Screen
-            name="PostDetail"
-            component={PostDetailScreen}
-            options={{ title: t('comments') }}
-          />
-
-          <Stack.Screen
-            name="Profile"
-            component={ProfileScreen}
-            options={{ title: t('profile') }}
-          />
-
-          <Stack.Screen
-            name="EditProfile"
-            component={EditProfileScreen}
-            options={{ title: t('editProfile') }}
-          />
-
-          <Stack.Screen
-            name="Chats"
-            component={ChatsScreen}
-            options={{ title: t('chats') }}
-          />
-
-          <Stack.Screen name="Chat" component={ChatScreen} />
-
-          <Stack.Screen
-            name="Notifications"
-            component={NotificationsScreen}
-            options={{ title: t('notifications') }}
-          />
-
-          <Stack.Screen
-            name="Settings"
-            component={SettingsScreen}
-            options={{ title: t('settings') }}
-          />
-
-          <Stack.Screen
-            name="Encryption"
-            component={EncryptionScreen}
-            options={{ title: 'Account encryption' }}
-          />
-        </Stack.Navigator>
-      )}
-    </NavigationContainer>
-  );
-
+    return (
+      <NavigationContainer theme={navTheme}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg }}>
+          <ActivityIndicator color={c.brand} />
+        </View>
+      </NavigationContainer>
+    );
   }
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer theme={navTheme} key={user ? 'authenticated' : 'unauthenticated'}>
       {!user ? (
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Register" component={RegisterScreen} />
         </Stack.Navigator>
-      ) : encryptionStatus !== 'ready' ? (
-        <Stack.Navigator screenOptions={header}>
-          <Stack.Screen
-            name="Encryption"
-            component={EncryptionScreen}
-            options={{
-              title: 'Account encryption',
-              headerBackVisible: false,
-              gestureEnabled: false,
-            }}
-          />
-        </Stack.Navigator>
       ) : (
         <Stack.Navigator screenOptions={header}>
-          <Stack.Screen
-            name="Tabs"
-            component={MainTabs}
-            options={{ headerShown: false }}
-          />
-
-          <Stack.Screen
-            name="PostDetail"
-            component={PostDetailScreen}
-            options={{ title: t('comments') }}
-          />
-
-          <Stack.Screen
-            name="Profile"
-            component={ProfileScreen}
-            options={{ title: t('profile') }}
-          />
-
-          <Stack.Screen
-            name="EditProfile"
-            component={EditProfileScreen}
-            options={{ title: t('editProfile') }}
-          />
-
-          <Stack.Screen
-            name="Chats"
-            component={ChatsScreen}
-            options={{ title: t('chats') }}
-          />
-
+          <Stack.Screen name="Tabs" component={MainTabs} options={{ headerShown: false }} />
+          <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: t('comments') }} />
+          <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile') }} />
+          <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ title: t('editProfile') }} />
+          <Stack.Screen name="Chats" component={ChatsScreen} options={{ title: t('chats') }} />
           <Stack.Screen name="Chat" component={ChatScreen} />
-
-          <Stack.Screen
-            name="Notifications"
-            component={NotificationsScreen}
-            options={{ title: t('notifications') }}
-          />
-
-          <Stack.Screen
-            name="Settings"
-            component={SettingsScreen}
-            options={{ title: t('settings') }}
-          />
-
-          <Stack.Screen
-            name="Encryption"
-            component={EncryptionScreen}
-            options={{ title: 'Account encryption' }}
-          />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('notifications') }} />
+          <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings') }} />
         </Stack.Navigator>
       )}
     </NavigationContainer>
