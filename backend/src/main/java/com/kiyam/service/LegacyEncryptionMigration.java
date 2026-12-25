@@ -36,14 +36,26 @@ public class LegacyEncryptionMigration implements ApplicationRunner {
     if (applied != null && applied > 0) return;
 
     // The old TweetNaCl ciphertext cannot be converted into Signal sessions.
-    jdbc.update("DELETE FROM messages");
-    jdbc.update("""
-      UPDATE users
-         SET public_key = NULL,
-             encryption_backup = NULL,
-             encryption_backup_nonce = NULL,
-             encryption_backup_version = NULL
-    """);
+    Boolean legacyMessagesExist = jdbc.queryForObject(
+      "SELECT to_regclass('public.messages') IS NOT NULL", Boolean.class);
+    if (Boolean.TRUE.equals(legacyMessagesExist)) {
+      jdbc.execute("DROP TABLE messages");
+    }
+
+    java.util.List<String> legacyColumns = jdbc.queryForList("""
+      SELECT column_name
+        FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'users'
+         AND column_name IN ('public_key', 'encryption_backup',
+                             'encryption_backup_nonce', 'encryption_backup_version')
+    """, String.class);
+    if (!legacyColumns.isEmpty()) {
+      String assignments = legacyColumns.stream()
+        .map(column -> column + " = NULL")
+        .collect(java.util.stream.Collectors.joining(", "));
+      jdbc.update("UPDATE users SET " + assignments);
+    }
     jdbc.update("INSERT INTO kiyam_migration_history(migration_key) VALUES (?)", MIGRATION_KEY);
   }
 }
