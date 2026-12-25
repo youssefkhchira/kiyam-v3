@@ -258,8 +258,13 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
     `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}`,
   );
   if (response.status === 'PENDING') return false;
-  if (!response.deviceId || !response.senderPublicKey && response.status !== 'COMPLETE') {
+  if (!response.deviceId) {
     throw new Error('The linked device transfer is incomplete.');
+  }
+  if (response.status === 'APPROVED' &&
+      (!response.senderPublicKey || !response.ciphertext || !response.iv || !response.authTag ||
+       response.backupVersion !== 2 || response.backupTimestamp === null || response.backupSizeBytes === null)) {
+    throw new Error('The encrypted identity transfer is incomplete.');
   }
   if (response.status !== 'APPROVED' && response.status !== 'COMPLETE') {
     throw new Error('The device transfer was rejected or expired.');
@@ -313,6 +318,7 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
 }
 
 export async function cancelNewDeviceLink(session: NewDeviceLinkSession): Promise<void> {
+  setSignalDeviceAuth(null, session.deviceAuthToken);
   await request<void>(
     `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}`,
     { method: 'DELETE' },
