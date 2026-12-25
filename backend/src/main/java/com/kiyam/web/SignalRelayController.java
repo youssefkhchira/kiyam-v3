@@ -74,7 +74,15 @@ public class SignalRelayController {
   @Transactional
   public void publishIdentity(Authentication a,@RequestParam Integer deviceId,@Valid @RequestBody IdentityReq r) {
     Long uid=me(a);
-    SignalDevice device=own(uid,deviceId);
+    SignalDevice device=devices.findByUserIdAndDeviceId(uid,deviceId).orElse(null);
+    if(device==null) {
+      if(deviceId!=1 || devices.countByUserIdAndEnabledTrue(uid)>0)
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device must be linked from a trusted device");
+      device=new SignalDevice(); device.userId=uid; device.deviceId=1; device.registrationId=r.registrationId();
+      device.deviceType="mobile"; device.lastSeenAt=Instant.now();
+    } else if(!device.enabled) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found");
+    }
     try {
       if(r.registrationId()<1 || r.registrationId()>16380) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
       String encoded=json.writeValueAsString(r.identity());
