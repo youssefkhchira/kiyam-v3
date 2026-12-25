@@ -30,7 +30,6 @@ public class Dtos {
         String displayName,
         String bio,
         String avatarUrl,
-        String publicKey,
         String lang,
         long followers,
         long following,
@@ -42,56 +41,11 @@ public class Dtos {
         String displayName,
         String bio,
         String avatarUrl,
-        String lang,
-        String publicKey
+        String lang
     ) {}
 
     public record DeleteAccountReq(
         @NotBlank String password
-    ) {}
-
-    // --------------------------------------------------
-    // E2EE ENCRYPTION BACKUP
-    // --------------------------------------------------
-
-    public record SaveEncryptionBackupReq(
-        @NotBlank
-        String publicKey,
-
-        @NotBlank
-        String encryptedPrivateKey,
-
-        @NotBlank
-        String nonce,
-
-        @NotNull
-        @Min(1)
-        Integer version
-    ) {}
-
-    public record ReplaceEncryptionBackupReq(
-        @NotBlank
-        String password,
-
-        @NotBlank
-        String publicKey,
-
-        @NotBlank
-        String encryptedPrivateKey,
-
-        @NotBlank
-        String nonce,
-
-        @NotNull
-        @Min(1)
-        Integer version
-    ) {}
-
-    public record EncryptionBackupDto(
-        String publicKey,
-        String encryptedPrivateKey,
-        String nonce,
-        Integer version
     ) {}
 
     // --------------------------------------------------
@@ -134,31 +88,6 @@ public class Dtos {
 
     public record CommentReq(
         @NotBlank String text
-    ) {}
-
-    // --------------------------------------------------
-    // MESSAGES
-    // --------------------------------------------------
-
-    public record MessageDto(
-        Long id,
-        Long senderId,
-        Long recipientId,
-        String body,
-        String nonce,
-        Instant createdAt
-    ) {}
-
-    public record SendMessageReq(
-        @NotNull Long recipientId,
-        @NotBlank String bodyForRecipient,
-        @NotBlank String bodyForSender,
-        @NotBlank String nonce
-    ) {}
-
-    public record ConversationDto(
-        UserDto user,
-        MessageDto last
     ) {}
 
     // --------------------------------------------------
