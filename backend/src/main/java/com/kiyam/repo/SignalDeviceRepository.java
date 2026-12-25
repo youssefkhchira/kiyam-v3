@@ -9,4 +9,5 @@ public interface SignalDeviceRepository extends JpaRepository<SignalDevice,Long>
   Optional<SignalDevice> findByUserIdAndDeviceId(Long userId,Integer deviceId);
   boolean existsByUserIdAndDeviceId(Long userId,Integer deviceId);
   long countByUserIdAndEnabledTrue(Long userId);
+  void deleteByUserId(Long userId);
 }
