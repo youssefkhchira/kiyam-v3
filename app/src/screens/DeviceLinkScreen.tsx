@@ -9,6 +9,7 @@ import QRCode from 'react-native-qrcode-svg';
 
 import { Btn, Txt } from '../components/ui';
 import { useAuth } from '../auth';
+import { storage } from '../storage';
 import { useTheme } from '../prefs';
 import {
   approveNewDeviceLink,
@@ -26,12 +27,24 @@ export function DeviceLinkScreen({ navigation, route }: any) {
   const c = useTheme();
   const [mode, setMode] = useState<Mode>(route.params?.initialMode ?? 'idle');
   const [pendingChecked, setPendingChecked] = useState(false);
+  const [currentDeviceId, setCurrentDeviceId] = useState<number | null>(null);
   const [session, setSession] = useState<NewDeviceLinkSession | null>(null);
   const [scannedQr, setScannedQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [linked, setLinked] = useState(false);
   const [error, setError] = useState('');
   const [permission, requestPermission] = useCameraPermissions();
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    storage.get(`kiyam.signal.deviceId:${String(user.id)}`).then((value) => {
+      if (active) setCurrentDeviceId(Number(value ?? '0'));
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user) return;
