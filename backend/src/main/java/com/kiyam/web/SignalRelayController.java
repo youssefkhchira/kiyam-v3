@@ -270,6 +270,11 @@ public class SignalRelayController {
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Device registration does not match this pending link");
     if(r.receiverPublicKey().length()>128)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid transfer public key");
+    List<SignalDeviceTransfer> expired=transfers.findByExpiresAtBefore(Instant.now());
+    for(SignalDeviceTransfer stale:expired) {
+      devices.findByUserIdAndDeviceId(stale.userId,stale.deviceId)
+        .filter(d->!d.registered).ifPresent(d->{d.enabled=false;devices.save(d);});
+    }
     transfers.deleteByExpiresAtBefore(Instant.now());
     if(transfers.existsById(r.transferId()))
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Transfer ID already exists");
