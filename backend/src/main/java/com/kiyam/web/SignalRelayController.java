@@ -172,9 +172,9 @@ public class SignalRelayController {
   public Map<String,Object> fetchBundle(Authentication a,@PathVariable Long userId,@PathVariable Integer deviceId) {
     requireUser(userId); SignalDevice d=own(userId,deviceId);
     if(d.identityJson==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device identity not published");
-    List<SignalPreKey> signed=prekeys.findByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"ecSignedPreKey");
-    List<SignalPreKey> last=prekeys.findByUserIdAndDeviceIdAndKeyTypeAndConsumedFalse(userId,deviceId,"kemLastResortPreKey");
-    if(signed.isEmpty()||last.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Device has not published its signed prekeys");
+    SignalPreKey signed=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdDesc(userId,deviceId,"ecSignedPreKey").orElse(null);
+    SignalPreKey last=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdDesc(userId,deviceId,"kemLastResortPreKey").orElse(null);
+    if(signed==null||last==null) throw new ResponseStatusException(HttpStatus.CONFLICT,"Device has not published its signed prekeys");
     SignalPreKey ec=prekeys.lockAvailable(userId,deviceId,"ecPreKey").stream().findFirst().orElse(null);
     SignalPreKey kem=prekeys.lockAvailable(userId,deviceId,"kemOneTimePreKey").stream().findFirst().orElse(null);
     if(ec!=null) ec.consumed=true;
@@ -182,9 +182,9 @@ public class SignalRelayController {
     Map<String,Object> result=new LinkedHashMap<>();
     try { result.put("identity",json.readValue(d.identityJson,Map.class)); } catch(Exception e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR);}
     result.put("deviceId",deviceId);result.put("registrationId",d.registrationId);
-    result.put("ecSignedPreKey",key(signed.get(0)));
+    result.put("ecSignedPreKey",key(signed));
     result.put("ecOneTimePreKey",ec==null?null:key(ec));
-    result.put("kemLastResortPreKey",key(last.get(0)));
+    result.put("kemLastResortPreKey",key(last));
     result.put("kemOneTimePreKey",kem==null?null:key(kem));
     return result;
   }
@@ -203,8 +203,8 @@ public class SignalRelayController {
       @RequestHeader("X-Kiyam-Device-Token") String deviceToken) {
     requireUser(userId);
     requireDevice(userId,deviceId,headerDeviceId,deviceToken);
-    SignalPreKey signed=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdAsc(userId,deviceId,"ecSignedPreKey").orElse(null);
-    SignalPreKey kem=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdAsc(userId,deviceId,"kemLastResortPreKey").orElse(null);
+    SignalPreKey signed=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdDesc(userId,deviceId,"ecSignedPreKey").orElse(null);
+    SignalPreKey kem=prekeys.findFirstByUserIdAndDeviceIdAndKeyTypeAndConsumedFalseOrderByIdDesc(userId,deviceId,"kemLastResortPreKey").orElse(null);
     Map<String,Object> result=new LinkedHashMap<>();
     result.put("ecSignedPreKey",metadata(signed));
     result.put("kemLastResortPreKey",metadata(kem));
