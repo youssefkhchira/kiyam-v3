@@ -25,6 +25,7 @@ import { usePrefs, useTheme } from '../prefs';
 import { font } from '../theme';
 import {
   DecryptedSignalMessage,
+  directConversationId,
   getSignalClient,
   onSignalMessage,
   recordOutgoingSignalMessage,
@@ -64,10 +65,8 @@ export function ChatScreen({
     const peerId = String(peer.id);
     if (
       !myId ||
-      !(
-        (message.senderId === peerId && myId !== peerId) ||
-        (message.senderId === myId && message.conversationId === peerId)
-      )
+      message.conversationId !== directConversationId(myId, peerId) ||
+      (message.senderId !== peerId && message.senderId !== myId)
     ) return;
 
     setMessages((previous) => {
@@ -84,7 +83,7 @@ export function ChatScreen({
   useEffect(() => {
     let active = true;
     if (user) {
-      loadSignalConversation(String(user.id), String(peer.id))
+      loadSignalConversation(String(user.id), directConversationId(String(user.id), String(peer.id)))
         .then((history) => {
           if (active) {
             setMessages(history.map((message) => ({
@@ -153,7 +152,7 @@ export function ChatScreen({
         content: value,
         timestamp: sentAt,
       }, ...previous]);
-      await recordOutgoingSignalMessage(String(peer.id), String(user.id), result.messageId, value, sentAt);
+      await recordOutgoingSignalMessage(directConversationId(String(user.id), String(peer.id)), String(user.id), result.messageId, value, sentAt);
     } catch (error) {
       console.error('[Signal] Message send failed:', error);
       setText(value);
