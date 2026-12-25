@@ -18,7 +18,7 @@ import type {
 } from '@open-e2ee/signal-protocol-sdk/device';
 import { request } from '../api/client';
 import { storage as appStorage } from '../storage';
-import { getSignalClient, getSignalStorage } from './client';
+import { getSignalClient, getSignalStorage, PENDING_DEVICE_LINK_KEY } from './client';
 
 type TransferQrPayload = {
   publicKey: string;
@@ -134,9 +134,6 @@ export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkS
       },
     });
 
-    await appStorage.set('kiyam.signal.deviceId', String(deviceId));
-    await appStorage.set('kiyam.signal.registrationId', String(registrationId));
-
     const payload = JSON.parse(prepared.qrCode) as Omit<TransferQrPayload,
       'transferId' | 'userId' | 'deviceId' | 'registrationId'>;
     const qrCode = JSON.stringify({
@@ -146,8 +143,7 @@ export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkS
       deviceId,
       registrationId,
     } satisfies TransferQrPayload);
-
-    return {
+    const session: NewDeviceLinkSession = {
       userId,
       transferId,
       deviceId,
@@ -155,6 +151,9 @@ export async function startNewDeviceLink(userId: string): Promise<NewDeviceLinkS
       keyPair: prepared.keyPair,
       qrCode,
     };
+    const localStore = await getSignalStorage(userId);
+    await localStore.setMetadata(PENDING_DEVICE_LINK_KEY, JSON.stringify(session));
+    return session;
   } catch (error) {
     await request<void>(`/api/signal/devices/${deviceId}`, { method: 'DELETE' }).catch(() => {});
     wipeTransferKeys(prepared.keyPair);
@@ -265,6 +264,7 @@ export async function finishNewDeviceLink(session: NewDeviceLinkSession): Promis
     await appStorage.set('kiyam.signal.deviceId', String(session.deviceId));
     await appStorage.set('kiyam.signal.registrationId', String(session.registrationId));
 
+    await localStore.deleteMetadata(PENDING_DEVICE_LINK_KEY);
     await getSignalClient(session.userId);
 
     await request<void>(
@@ -284,6 +284,8 @@ export async function cancelNewDeviceLink(session: NewDeviceLinkSession): Promis
     `/api/signal/device-transfers/${encodeURIComponent(session.transferId)}?deviceId=${session.deviceId}`,
     { method: 'DELETE' },
   ).catch(() => {});
+  const localStore = await getSignalStorage(session.userId).catch(() => null);
+  await localStore?.deleteMetadata(PENDING_DEVICE_LINK_KEY);
   await appStorage.remove('kiyam.signal.deviceId');
   await appStorage.remove('kiyam.signal.registrationId');
   wipeTransferKeys(session.keyPair);
