@@ -239,9 +239,22 @@ export class KiyamSignalRelay implements SignalProtocolRelayServer {
   }
 
   async registerDevice(userId: string, device: DeviceRegistration): Promise<number> {
-    void userId;
-    void device;
-    throw new Error('Kiyam devices must be registered through the primary-approved QR pairing flow.');
+    numericId(userId);
+    const deviceId = device.deviceId ?? 1;
+    const result = await request<{ deviceId: number }>('/api/signal/devices', {
+      method: 'POST',
+      body: {
+        deviceId,
+        deviceType: device.deviceType ?? 'mobile',
+        encryptedDeviceName: device.encryptedDeviceName
+          ? encodeBase64(new Uint8Array(device.encryptedDeviceName))
+          : undefined,
+      },
+    });
+    if (!Number.isSafeInteger(result.deviceId) || result.deviceId < 1 || result.deviceId > 5) {
+      throw new Error('The Kiyam relay returned an invalid device ID.');
+    }
+    return result.deviceId;
   }
 
   async removeDevice(userId: string, deviceId: number): Promise<void> {
