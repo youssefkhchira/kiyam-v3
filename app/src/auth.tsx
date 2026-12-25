@@ -21,6 +21,7 @@ import {
 } from './signal/client';
 import { clearSignalHistory } from './signal/chat-history';
 import { createDeviceAuthToken } from './signal/device-auth';
+import { KiyamSignalRelay } from './signal/relay';
 
 type DeviceSummary = {
   deviceId: number;
@@ -74,8 +75,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const devices = await request<DeviceSummary[]>(`/api/signal/devices/${account.id}`);
       const localIdentity = await localStore.getIdentityKey('aci');
-      const savedDeviceId = await storage.get(`kiyam.signal.deviceId:${userId}`);
-      const deviceAuthToken = await storage.get(`kiyam.signal.deviceAuthToken:${userId}`);
+      const savedDeviceId = await storage.get(`kiyam.signal.deviceId.${userId}`);
+      const deviceAuthToken = await storage.get(`kiyam.signal.deviceAuthToken.${userId}`);
       const savedDevice = savedDeviceId
         ? devices.find((device) =>
             device.deviceId === Number(savedDeviceId) &&
@@ -105,6 +106,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await storage.set(`kiyam.signal.deviceId:${userId}`, '1');
         await storage.set(`kiyam.signal.deviceAuthToken:${userId}`, primaryToken);
         setSignalDeviceAuth(1, primaryToken);
+        // Register the primary device before SDK sync or relay polling starts.
+        await new KiyamSignalRelay().registerDevice(userId, {
+          deviceId: 1,
+          deviceType: 'mobile',
+        });
         await getSignalClient(userId);
         setDeviceLinkRequired(false);
       } else {
