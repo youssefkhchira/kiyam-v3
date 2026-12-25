@@ -22,9 +22,9 @@ import {
 type Mode = 'idle' | 'new-device' | 'scan';
 
 export function DeviceLinkScreen({ navigation }: any) {
-  const { user } = useAuth();
+  const { user, setDeviceLinkRequired, signalSetupError } = useAuth();
   const c = useTheme();
-  const [mode, setMode] = useState<Mode>('idle');
+  const [mode, setMode] = useState<Mode>(route.params?.initialMode ?? 'idle');
   const [session, setSession] = useState<NewDeviceLinkSession | null>(null);
   const [scannedQr, setScannedQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -138,6 +138,7 @@ export function DeviceLinkScreen({ navigation }: any) {
   };
 
   const finish = () => {
+    setDeviceLinkRequired(false);
     setMode('idle');
     setSession(null);
     setScannedQr(null);
@@ -248,6 +249,7 @@ export function DeviceLinkScreen({ navigation }: any) {
         </View>
       ) : null}
 
+      {signalSetupError ? <Txt style={{ color: c.danger }} size={13}>{signalSetupError}</Txt> : null}
       {error ? <Txt style={{ color: c.danger }} size={13}>{error}</Txt> : null}
     </ScrollView>
   );
