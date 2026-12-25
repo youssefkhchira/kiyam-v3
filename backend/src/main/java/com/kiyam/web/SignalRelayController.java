@@ -112,7 +112,7 @@ public class SignalRelayController {
       if(!device.enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Device not found");
     }
     try {
-      if(r.registrationId()<1 || r.registrationId()>16380) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
+      if(r.registrationId()<1 || r.registrationId()>16383) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
       String encoded=json.writeValueAsString(canonicalize(r.identity()));
       // All devices on one account must use the exact same account identity.
       // A linked device cannot silently replace or fork the account identity.
@@ -346,7 +346,7 @@ public class SignalRelayController {
   public DeviceTransferDto createDeviceTransfer(Authentication a,@Valid @RequestBody CreateDeviceTransferReq r) {
     Long uid=me(a);
     requireUser(uid);
-    if(r.registrationId()<1 || r.registrationId()>16380)
+    if(r.registrationId()<1 || r.registrationId()>16383)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid registration ID");
     if(!Set.of("mobile","desktop","tablet","web").contains(r.deviceType()))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid device type");
