@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { File } from 'expo-file-system';
 import { request } from './client';
 
 import {
@@ -120,8 +121,10 @@ export const api = {
         form.append('file', blob, name);
       }
     } else {
-      // React Native FormData requires a URI-backed native file descriptor.
-      form.append('file', { uri: asset.uri, name, type: mime } as any);
+      // Expo SDK 58's fetch serializer requires a Blob/File, not the legacy
+      // React Native { uri, name, type } FormData descriptor.
+      const nativeFile = new File(asset.uri);
+      form.append('file', nativeFile, name);
     }
 
     return request<{ url: string; type: 'IMAGE' | 'VIDEO' }>('/api/media', {
