@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
 import { getRandomBytes } from 'expo-crypto';
-import { openDB, type IDBPDatabase } from 'idb';
+import { openDB, deleteDB, type IDBPDatabase } from 'idb';
 import { gcm } from '@noble/ciphers/aes.js';
 import type { DecryptedSignalMessage } from './client';
 
@@ -199,11 +199,20 @@ export async function loadSignalConversations(userId: string): Promise<Conversat
 }
 
 export async function clearSignalHistory(userId: string): Promise<void> {
+  const keyName = `kiyam.chat.history.key:${userId}`;
   if (Platform.OS === 'web') {
     const db = await browserDb(userId);
     await db.clear('messages');
+    db.close();
+    browserDatabases.delete(userId);
+    await deleteDB(`kiyam-chat-history-${userId}`);
+    const vault = await openDB('kiyam-chat-history-vault', 1);
+    await vault.delete('keys', userId);
   } else {
     const db = await nativeDb(userId);
-    await db.runAsync('DELETE FROM messages');
+    await db.closeAsync();
+    nativeDatabases.delete(userId);
+    await SQLite.deleteDatabaseAsync(`kiyam-chat-history-${userId}.db`);
+    await SecureStore.deleteItemAsync(keyName);
   }
 }
