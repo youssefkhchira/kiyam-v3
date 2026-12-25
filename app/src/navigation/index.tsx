@@ -172,7 +172,7 @@ function MainTabs({ navigation }: any) {
 }
 
 export function RootNavigation() {
-  const { user, loading } = useAuth();
+  const { user, loading, deviceLinkRequired } = useAuth();
   const { t } = usePrefs();
   const c = useTheme();
 
@@ -212,6 +212,15 @@ export function RootNavigation() {
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Register" component={RegisterScreen} />
+        </Stack.Navigator>
+      ) : deviceLinkRequired ? (
+        <Stack.Navigator screenOptions={header}>
+          <Stack.Screen
+            name="DeviceLink"
+            component={DeviceLinkScreen}
+            initialParams={{ initialMode: 'new-device' }}
+            options={{ title: 'Link this device' }}
+          />
         </Stack.Navigator>
       ) : (
         <Stack.Navigator screenOptions={header}>
