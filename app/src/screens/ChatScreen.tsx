@@ -34,6 +34,7 @@ type ChatRow = {
   senderId: string;
   content: string;
   timestamp: number;
+  fromMe?: boolean;
 };
 
 export function ChatScreen({
