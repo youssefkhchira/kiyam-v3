@@ -75,7 +75,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const deviceAuthToken = await storage.get(`kiyam.signal.deviceAuthToken:${userId}`);
       const savedDevice = savedDeviceId
         ? devices.find((device) =>
-            device.deviceId === Number(savedDeviceId) && device.enabled && device.registered
+            device.deviceId === Number(savedDeviceId) &&
+            device.registrationId === localIdentity?.registrationId &&
+            device.enabled && device.registered
           )
         : undefined;
       const matchingRegistration = localIdentity
