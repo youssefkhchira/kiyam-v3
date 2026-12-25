@@ -321,9 +321,12 @@ public class SignalRelayController {
 
     List<SignalDeviceTransfer> expired=transfers.findByExpiresAtBefore(Instant.now());
     for(SignalDeviceTransfer stale:expired) {
-      if(stale.deviceId!=null) {
-        devices.findByUserIdAndDeviceId(stale.userId,stale.deviceId)
-          .filter(d->!d.registered).ifPresent(d->{d.enabled=false;d.authTokenHash=null;devices.save(d);});
+      if(stale.deviceId!=null && !"COMPLETE".equals(stale.status)) {
+        devices.findByUserIdAndDeviceId(stale.userId,stale.deviceId).ifPresent(d->{
+          d.enabled=false;d.registered=false;d.identityJson=null;d.authTokenHash=null;devices.save(d);
+        });
+        prekeys.deleteByUserIdAndDeviceId(stale.userId,stale.deviceId);
+        envelopes.deleteMailbox(stale.userId,stale.deviceId);
       }
     }
     transfers.deleteByExpiresAtBefore(Instant.now());
@@ -433,9 +436,11 @@ public class SignalRelayController {
     if("COMPLETE".equals(transfer.status))
       throw new ResponseStatusException(HttpStatus.CONFLICT,"Completed transfer cannot be cancelled");
     if(transfer.deviceId!=null) {
-      devices.findByUserIdAndDeviceId(uid,transfer.deviceId).filter(d->!d.registered).ifPresent(d->{
-        d.enabled=false;d.authTokenHash=null;devices.save(d);
+      devices.findByUserIdAndDeviceId(uid,transfer.deviceId).ifPresent(d->{
+        d.enabled=false;d.registered=false;d.identityJson=null;d.authTokenHash=null;devices.save(d);
       });
+      prekeys.deleteByUserIdAndDeviceId(uid,transfer.deviceId);
+      envelopes.deleteMailbox(uid,transfer.deviceId);
     }
     transfers.delete(transfer);
   }
