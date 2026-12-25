@@ -5,22 +5,12 @@ export type User = {
   displayName: string;
   bio?: string | null;
   avatarUrl?: string | null;
-  publicKey?: string | null;
   lang?: string;
   followers: number;
   following: number;
   posts: number;
   followedByMe: boolean;
 };
-
-export type EncryptionBackup = {
-  publicKey: string;
-  encryptedPrivateKey: string;
-  nonce: string;
-  version: number;
-};
-
-export type SaveEncryptionBackupRequest = EncryptionBackup;
 
 export type Post = {
   id: number;
@@ -40,20 +30,6 @@ export type Comment = {
   author: User;
   text: string;
   createdAt: string;
-};
-
-export type Message = {
-  id: number;
-  senderId: number;
-  recipientId: number;
-  body: string;
-  nonce: string;
-  createdAt: string;
-};
-
-export type Conversation = {
-  user: User;
-  last: Message;
 };
 
 export type Notif = {
