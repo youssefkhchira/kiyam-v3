@@ -190,9 +190,9 @@ export async function getPendingNewDeviceLink(userId: string): Promise<NewDevice
 }
 
 export async function approveNewDeviceLink(userId: string, qrCode: string): Promise<void> {
-  const primaryDeviceId = Number(await appStorage.get(`kiyam.signal.deviceId:${userId}`) ?? '1');
-  if (primaryDeviceId !== 1) {
-    throw new Error('Only the primary device can approve a new device link.');
+  const approvingDeviceId = Number(await appStorage.get(`kiyam.signal.deviceId:${userId}`) ?? '0');
+  if (!Number.isInteger(approvingDeviceId) || approvingDeviceId < 1) {
+    throw new Error('This device must be linked before it can approve another device.');
   }
 
   const verified = await verifyTransferQRCode(qrCode);
